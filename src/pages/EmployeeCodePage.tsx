@@ -1,6 +1,6 @@
 import { BrandLogo } from '../components/BrandLogo';
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -77,6 +77,9 @@ export function EmployeeCodePage() {
             {loading ? 'Verificando...' : 'Entrar'}
           </button>
         </form>
+        <p style={{ textAlign: 'center', marginTop: 16, fontSize: 13.5 }}>
+          <Link to={`/${orgSlug}/ponto`}>⏱️ Bater ponto</Link>
+        </p>
       </div>
     </div>
   );

@@ -69,7 +69,10 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
     {
       rotulo: 'Equipe',
       icone: '👥',
-      itens: [{ rotulo: 'Funcionários', icone: '🧑‍💼', para: `${org}/gerente/funcionarios` }],
+      itens: [
+        { rotulo: 'Funcionários', icone: '🧑‍💼', para: `${org}/gerente/funcionarios` },
+        { rotulo: 'Ponto', icone: '⏱️', para: `${org}/gerente/ponto` },
+      ],
     },
     {
       rotulo: 'Ferramentas',

@@ -17,6 +17,8 @@ import { ManagerLoginPage } from './pages/ManagerLoginPage';
 import { ManagerPrecoVendaPage } from './pages/ManagerPrecoVendaPage';
 import { ManagerCalendarioComprasPage } from './pages/ManagerCalendarioComprasPage';
 import { ManagerCriticaPedidoPage } from './pages/ManagerCriticaPedidoPage';
+import { ManagerPontoPage } from './pages/ManagerPontoPage';
+import { PontoTerminalPage } from './pages/PontoTerminalPage';
 import { OrganizationLoginPage } from './pages/OrganizationLoginPage';
 import { OrganizationRequiredPage } from './pages/OrganizationRequiredPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -90,6 +92,7 @@ function App() {
         <Route path="gerente/*" element={<OrganizationRequiredPage entrada="gerente" />} />
         <Route path="gestor/*" element={<OrganizationRequiredPage entrada="gerente" />} />
         <Route path="cartazes/*" element={<OrganizationRequiredPage entrada="ferramenta" />} />
+        <Route path="ponto/*" element={<OrganizationRequiredPage entrada="funcionario" />} />
         <Route path="folgas/*" element={<OrganizationRequiredPage entrada="ferramenta" />} />
         <Route path="ferramentas/*" element={<OrganizationRequiredPage entrada="ferramenta" />} />
         <Route path="configuracoes/*" element={<OrganizationRequiredPage entrada="gerente" />} />
@@ -107,6 +110,9 @@ function App() {
             element={<FerramentaEstatica arquivo="cartazes.html" titulo="Cartazes e panfletos (completo)" />}
           />
           <Route path="folgas" element={<FolgasPage />} />
+
+          {/* Controle de ponto — a tela da loja (rosto/digital). Quem manda é o token do aparelho autorizado, não um login. */}
+          <Route path="ponto" element={<PontoTerminalPage />} />
 
           {/* Login direto de gerente já sabendo o slug (atalho opcional) e o hub pós-login. */}
           <Route path="gerente/login" element={<ManagerLoginPage />} />
@@ -186,6 +192,15 @@ function App() {
             <Route path="historico" element={<EstoqueHistoricoPage />} />
             <Route path="configuracoes" element={<EstoqueConfigPage />} />
           </Route>
+          {/* Equipe — controle de ponto: cadastro de rosto/digital, aparelhos, espelho e ajustes. */}
+          <Route
+            path="gerente/ponto"
+            element={
+              <ProtectedRoute>
+                <ManagerPontoPage />
+              </ProtectedRoute>
+            }
+          />
           {/* Gestão — crítica de pedido: confere o pedido do CotaPreço contra o lançamento no Trier (tudo no navegador). */}
           <Route
             path="gerente/critica-pedido"

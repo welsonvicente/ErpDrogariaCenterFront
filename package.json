@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.6",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@vladmandic/face-api": "^1.7.15",
     "axios": "^1.20.0",
     "exceljs": "^4.4.0",
     "jspdf": "^4.2.1",
