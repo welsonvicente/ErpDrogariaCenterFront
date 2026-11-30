@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:conciliador": "npm --prefix ferramentas/conciliador ci && npm --prefix ferramentas/conciliador run build:embutido",
+    "test:conciliador": "npm --prefix ferramentas/conciliador test"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.6",

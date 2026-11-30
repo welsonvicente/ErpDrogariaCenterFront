@@ -1,0 +1,27 @@
+{
+  "name": "conciliador-trier-drogaria-center",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "build:embutido": "vite build --mode embutido"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "latest",
+    "exceljs": "latest",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "tailwindcss": "latest",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "latest",
+    "vite": "latest"
+  }
+}

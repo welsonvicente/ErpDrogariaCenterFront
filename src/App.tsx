@@ -17,6 +17,7 @@ import { ManagerLoginPage } from './pages/ManagerLoginPage';
 import { ManagerPrecoVendaPage } from './pages/ManagerPrecoVendaPage';
 import { ManagerCalendarioComprasPage } from './pages/ManagerCalendarioComprasPage';
 import { ManagerCriticaPedidoPage } from './pages/ManagerCriticaPedidoPage';
+import { ManagerConciliadorPage } from './pages/ManagerConciliadorPage';
 import { ManagerPontoPage } from './pages/ManagerPontoPage';
 import { PontoTerminalPage } from './pages/PontoTerminalPage';
 import { OrganizationLoginPage } from './pages/OrganizationLoginPage';
@@ -198,6 +199,15 @@ function App() {
             element={
               <ProtectedRoute>
                 <ManagerPontoPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Gestão — conciliador financeiro (Trier × PaggPix/Stone/Cielo): app embutido, tudo no navegador. */}
+          <Route
+            path="gerente/conciliador"
+            element={
+              <ProtectedRoute>
+                <ManagerConciliadorPage />
               </ProtectedRoute>
             }
           />

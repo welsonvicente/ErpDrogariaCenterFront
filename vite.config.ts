@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 
 // Identifica essa build de forma única (embutido no bundle via `define` e
 // também gravado em dist/version.json sem hash no nome). O UpdateBanner
@@ -35,5 +36,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/tests/setupTests.ts'],
+    // ferramentas/ guarda apps independentes com testes próprios (node:test) — não são do vitest.
+    exclude: [...configDefaults.exclude, 'ferramentas/**'],
   },
 })

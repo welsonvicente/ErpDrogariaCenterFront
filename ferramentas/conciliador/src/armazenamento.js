@@ -1,0 +1,156 @@
+import * as navegador from './browserStorage.js'
+
+/**
+ * Onde o conciliador guarda o que o gestor importou e decidiu.
+ *
+ *  - Dentro do PharmaMind (há uma sessão de gerente no localStorage — este app roda num iframe do mesmo site): grava
+ *    no BANCO, por organização, e por isso o trabalho aparece em qualquer aparelho. O arquivo original de cada
+ *    relatório também vai para o banco. O IndexedDB do navegador continua recebendo uma cópia, como plano B.
+ *  - Sem sessão (o app aberto sozinho), ou se o servidor não responde: só o navegador, como sempre foi.
+ *
+ * A leitura e a conciliação dos relatórios continuam acontecendo no navegador; o servidor só guarda.
+ */
+
+const CHAVE_SESSAO_PHARMAMIND = 'drogaria:session:gestor'
+
+/** 'servidor' | 'navegador' | 'sessao-expirada' | 'grande-demais' — o que a tela mostra ao lado de "salvo". */
+let modo = 'navegador'
+/** Marca da última versão do servidor que esta tela conhece (devolvida ao salvar, para o servidor detectar conflito). */
+let marca = null
+
+export class ConflitoDeVersao extends Error {
+  constructor(detalhes) {
+    super('Outro aparelho salvou uma versão mais nova do conciliador.')
+    this.conflict = detalhes || {}
+  }
+}
+
+function credenciais() {
+  try {
+    const sessao = JSON.parse(window.localStorage.getItem(CHAVE_SESSAO_PHARMAMIND) || 'null')
+    if (sessao?.token && sessao?.apiBaseUrl) return { token: sessao.token, base: String(sessao.apiBaseUrl).replace(/\/+$/, '') }
+  } catch { /* sem armazenamento ou sessão ilegível: trata como "sem login" */ }
+  return null
+}
+
+function chamar(caminho, { headers = {}, ...opcoes } = {}) {
+  const acesso = credenciais()
+  if (!acesso) return Promise.reject(new Error('Sem sessão do PharmaMind.'))
+  return fetch(`${acesso.base}/conciliador${caminho}`, { ...opcoes, headers: { Authorization: `Bearer ${acesso.token}`, ...headers } })
+}
+
+export const modoDeArmazenamento = () => modo
+export const temServidor = () => credenciais() !== null
+
+function modoDaFalha(status) {
+  if (status === 401) return 'sessao-expirada'
+  if (status === 413) return 'grande-demais'
+  return 'navegador'
+}
+
+// -------------------------------------------------------------------- sessão
+
+/** O estado salvo: do banco, se houver; senão o que estiver no navegador. `savedAt`/`savedBy` dizem quando e quem salvou. */
+export async function loadReconciliationSession() {
+  if (credenciais()) {
+    try {
+      const resposta = await chamar('/sessao')
+      if (resposta.ok) {
+        const { sessao } = await resposta.json()
+        modo = 'servidor'
+        if (sessao) {
+          marca = sessao.atualizadoEm
+          return { ...sessao.dados, savedAt: sessao.atualizadoEm, savedBy: sessao.atualizadoPorNome }
+        }
+        marca = null // o banco ainda está vazio: o que houver no navegador sobe no próximo salvamento
+      } else modo = modoDaFalha(resposta.status)
+    } catch { modo = 'navegador' }
+  } else modo = 'navegador'
+  return navegador.loadReconciliationSession()
+}
+
+/**
+ * Salva no banco (e, como plano B, no navegador). Devolve `{ modo, savedAt }`. Se outro aparelho salvou uma versão
+ * mais nova, lança `ConflitoDeVersao` SEM sobrescrever — a tela pergunta o que fazer. `forcar` mantém a versão desta tela.
+ */
+export async function saveReconciliationSession(sessao, { forcar = false } = {}) {
+  const copiaLocal = navegador.saveReconciliationSession(sessao).then(() => true, () => false)
+  if (credenciais()) {
+    try {
+      const resposta = await chamar('/sessao', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dados: sessao, baseadoEm: marca, ...(forcar ? { forcar: true } : {}) }),
+      })
+      if (resposta.ok) {
+        const corpo = await resposta.json()
+        marca = corpo.atualizadoEm
+        modo = 'servidor'
+        await copiaLocal
+        return { modo, savedAt: corpo.atualizadoEm }
+      }
+      if (resposta.status === 409) throw new ConflitoDeVersao((await resposta.json().catch(() => ({}))).details)
+      modo = modoDaFalha(resposta.status)
+    } catch (erro) {
+      if (erro instanceof ConflitoDeVersao) throw erro
+      modo = 'navegador'
+    }
+  } else modo = 'navegador'
+  if (!(await copiaLocal)) throw new Error('Não foi possível salvar o histórico.')
+  return { modo, savedAt: new Date().toISOString() }
+}
+
+/** Apaga o estado e os arquivos originais do banco (e do navegador). Se o banco não responder, falha — senão voltariam ao recarregar. */
+export async function clearReconciliationSession() {
+  const limpouNoNavegador = navegador.clearReconciliationSession().then(() => true, () => false)
+  if (credenciais()) {
+    const [sessao, arquivos] = await Promise.all([chamar('/sessao', { method: 'DELETE' }), chamar('/arquivos', { method: 'DELETE' })])
+    if (!sessao.ok || !arquivos.ok) throw new Error('Não foi possível limpar o histórico no banco.')
+    marca = null
+    await limpouNoNavegador // a cópia local é só plano B: se ela falhar, o que vale é o banco ter sido limpo
+    return
+  }
+  if (!(await limpouNoNavegador)) throw new Error('Não foi possível limpar o histórico.')
+}
+
+// ---------------------------------------------------------- arquivos originais
+
+/** Os arquivos originais guardados no banco, por fonte: `{ trier: { nome, tamanho, enviadoEm, enviadoPorNome }, … }`. */
+export async function listOriginalFiles() {
+  if (!credenciais()) return {}
+  try {
+    const resposta = await chamar('/arquivos')
+    if (!resposta.ok) return {}
+    return Object.fromEntries((await resposta.json()).map((arquivo) => [arquivo.chave, arquivo]))
+  } catch { return {} }
+}
+
+/** Manda o arquivo original (PDF/XLS/XLSX) para o banco. Devolve os dados guardados, ou null se não deu. */
+export async function uploadOriginalFile(chave, arquivo) {
+  if (!credenciais()) return null
+  try {
+    const resposta = await chamar(`/arquivos/${chave}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': arquivo.type || 'application/octet-stream', 'x-nome-arquivo': encodeURIComponent(arquivo.name) },
+      body: arquivo,
+    })
+    if (!resposta.ok) return null
+    const guardado = await resposta.json()
+    return { nome: guardado.nome, tamanho: guardado.tamanho, enviadoEm: new Date().toISOString() }
+  } catch { return null }
+}
+
+export async function deleteOriginalFile(chave) {
+  if (!credenciais()) return
+  try { await chamar(`/arquivos/${chave}`, { method: 'DELETE' }) } catch { /* se não der, o próximo envio da fonte substitui */ }
+}
+
+/** Baixa o arquivo original de volta (abre o download do navegador). */
+export async function downloadOriginalFile(chave, nome) {
+  const resposta = await chamar(`/arquivos/${chave}`)
+  if (!resposta.ok) throw new Error('Não encontrei o arquivo original no banco.')
+  const url = URL.createObjectURL(await resposta.blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: nome })
+  link.click()
+  URL.revokeObjectURL(url)
+}

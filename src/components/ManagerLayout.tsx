@@ -48,6 +48,7 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
         { rotulo: 'Preço de venda', icone: '💲', para: `${org}/gerente/preco-de-venda` },
         { rotulo: 'Calendário de compras', icone: '🗓️', para: `${org}/gerente/calendario-compras` },
         { rotulo: 'Crítica de pedido', icone: '🧐', para: `${org}/gerente/critica-pedido` },
+        { rotulo: 'Conciliador Trier', icone: '🏦', para: `${org}/gerente/conciliador` },
       ],
     },
     {
