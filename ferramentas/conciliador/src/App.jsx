@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, modoDeArmazenamento, saveReconciliationSession, temServidor, uploadOriginalFile } from './armazenamento.js'
+import { clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, saveReconciliationSession, temServidor, uploadOriginalFile } from './armazenamento.js'
 import {
   extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines,
   parsePagPixSpreadsheet, parseStoneLines, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
@@ -1053,6 +1053,18 @@ export default function App() {
   const [originals, setOriginals] = useState({})
   const [conflict, setConflict] = useState(null)
   const canRun = files.trier && (files.pagpix || files.cielo)
+  // Sincronização com o banco: o que ainda não foi confirmado lá, a fila de gravações e o que veio de outro aparelho.
+  const pendenteRef = useRef(false)
+  const versaoRef = useRef(0)
+  const filaRef = useRef(Promise.resolve())
+  const ultimoSalvoRef = useRef(null)
+  const restauradoRef = useRef(false)
+  const editouEquipeRef = useRef(false)
+  const verificandoRef = useRef(false)
+  const investigandoRef = useRef(null)
+  const verificarRef = useRef(() => {})
+  const [tentarDeNovo, setTentarDeNovo] = useState(0)
+  investigandoRef.current = investigatingCase
 
   useEffect(() => {
     window.localStorage.setItem(ANALYST_MARKERS_STORAGE_KEY, JSON.stringify(analystMarkers))
@@ -1076,7 +1088,7 @@ export default function App() {
   }, [resultStaffId])
 
   /** Aplica um estado salvo (do banco ou do navegador) nas telas. */
-  function applySavedSession(saved, message) {
+  function applySavedSession(saved, message, doServidor = false) {
     const restoredFiles = Object.fromEntries(Object.keys(EMPTY_FILES).map((key) => [key, saved.files[key] || null]))
     const restoredPixSource = restoredFiles.pagpix?.reportType === 'stone' || restoredFiles.pagpix?.rows?.some((row) => row.fonte === 'Stone') ? 'stone' : 'paggpix'
     const restoredValueTolerance = saved.toleranceValue ?? 0.5
@@ -1087,6 +1099,14 @@ export default function App() {
     const restoredManualReceipts = saved.manualReceipts && typeof saved.manualReceipts === 'object' ? saved.manualReceipts : {}
     const restoredReturnMatches = saved.returnMatches && typeof saved.returnMatches === 'object' ? saved.returnMatches : {}
     const restoredHistory = Array.isArray(saved.reconciliationHistory) ? saved.reconciliationHistory : []
+    // O que veio do banco já está no banco: não precisa gravar de volta (senão cada aparelho que abre a tela viraria "o último a salvar").
+    restauradoRef.current = Boolean(doServidor)
+    const auditoria = saved.auditoriaDesconto
+    if (auditoria && typeof auditoria === 'object') {
+      if (auditoria.mode === 'percent' || auditoria.mode === 'value') setDiscountMode(auditoria.mode)
+      if (Number.isFinite(Number(auditoria.percent))) setDiscountPercentThreshold(auditoria.percent)
+      if (Number.isFinite(Number(auditoria.value))) setDiscountValueThreshold(auditoria.value)
+    }
     setFiles(restoredFiles)
     setPixSourceType(restoredPixSource)
     setToleranceValue(restoredValueTolerance)
@@ -1117,36 +1137,97 @@ export default function App() {
     loadReconciliationSession().then((saved) => {
       if (!active) return
       setStorageMode(modoDeArmazenamento())
-      if (saved?.files) applySavedSession(saved, modoDeArmazenamento() === 'servidor' ? 'Sessão restaurada do banco. Você pode trocar qualquer relatório quando quiser.' : 'Última sessão restaurada. Você pode trocar qualquer relatório quando quiser.')
+      if (saved?.files) {
+        const doBanco = modoDeArmazenamento() === 'servidor' && marcaConhecida() !== null
+        applySavedSession(saved, doBanco ? 'Sessão restaurada do banco. Você pode trocar qualquer relatório quando quiser.' : 'Última sessão restaurada. Você pode trocar qualquer relatório quando quiser.', doBanco)
+      }
     }).finally(() => { if (active) setHistoryReady(true) })
     listOriginalFiles().then((list) => { if (active) setOriginals(list) })
     return () => { active = false }
   }, [])
 
-  const currentSession = () => ({ files, toleranceValue, toleranceHours, splitSuggestionMinutes, manualUnmatches, manualMatches, manualReceipts, returnMatches, reconciliationHistory, staff, analystMarkers })
+  const currentSession = () => ({ files, toleranceValue, toleranceHours, splitSuggestionMinutes, manualUnmatches, manualMatches, manualReceipts, returnMatches, reconciliationHistory, staff, analystMarkers, auditoriaDesconto: { mode: discountMode, percent: discountPercentThreshold, value: discountValueThreshold } })
   const modeMessage = (mode) => mode === 'servidor'
     ? 'Salvo automaticamente no banco — disponível em qualquer aparelho.'
-    : mode === 'sessao-expirada' ? 'Sua sessão do PharmaMind expirou: entre de novo para salvar no banco. Por enquanto fica só neste navegador.'
+    : mode === 'sessao-expirada' ? 'Sua sessão do PharmaMind expirou: entre de novo para salvar no banco. Por enquanto fica só neste navegador e será enviado ao banco assim que você entrar.'
       : mode === 'grande-demais' ? 'Os relatórios são grandes demais para o banco; ficaram salvos só neste navegador.'
-        : 'Salvo só neste navegador (sem conexão com o banco do PharmaMind).'
+        : 'Salvo só neste navegador (sem conexão com o banco do PharmaMind). Será enviado ao banco quando a conexão voltar.'
 
+  // Toda alteração (relatórios, conciliações manuais, observações, equipe, marcações, tolerâncias) é gravada no banco depois
+  // de 0,3 s sem mexer. As gravações entram numa fila — uma não começa antes de a anterior terminar, para a marca da
+  // versão nunca ficar velha — e, se o banco não responder, a tela tenta de novo sozinha.
   useEffect(() => {
-    if (!historyReady || conflict || !Object.values(files).some(Boolean)) return undefined
+    if (!historyReady || conflict) return undefined
+    const sessao = currentSession()
+    const corpo = JSON.stringify(sessao)
+    if (restauradoRef.current) { restauradoRef.current = false; ultimoSalvoRef.current = corpo; pendenteRef.current = false; return undefined }
+    if (!Object.values(files).some(Boolean) && !editouEquipeRef.current) return undefined
+    if (corpo === ultimoSalvoRef.current) { pendenteRef.current = false; return undefined }
+    pendenteRef.current = true
+    const versao = ++versaoRef.current
     const timer = window.setTimeout(() => {
-      saveReconciliationSession(currentSession())
+      filaRef.current = filaRef.current.catch(() => {}).then(() => saveReconciliationSession(sessao)
         .then((info) => {
           setStorageMode(info.modo)
           setHistorySavedAt(info.savedAt)
           setHistorySavedBy('')
           setHistoryMessage(modeMessage(info.modo))
+          // "Salvo" só vale de verdade se foi para o banco (ou se não há banco para usar, como no app aberto sozinho).
+          if (info.modo === 'servidor' || info.modo === 'grande-demais' || !temServidor()) {
+            ultimoSalvoRef.current = corpo
+            if (versaoRef.current === versao) pendenteRef.current = false
+          }
         })
         .catch((exception) => {
           if (exception?.conflict) { setConflict(exception.conflict); setHistoryMessage(''); return }
           setHistoryMessage('Não foi possível salvar o histórico. Verifique a conexão e se o armazenamento do navegador está permitido.')
-        })
+        }))
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [files, toleranceValue, toleranceHours, splitSuggestionMinutes, manualUnmatches, manualMatches, manualReceipts, returnMatches, reconciliationHistory, staff, analystMarkers, conflict, historyReady])
+  }, [files, discountMode, discountPercentThreshold, discountValueThreshold, tentarDeNovo, toleranceValue, toleranceHours, splitSuggestionMinutes, manualUnmatches, manualMatches, manualReceipts, returnMatches, reconciliationHistory, staff, analystMarkers, conflict, historyReady])
+
+
+  /**
+   * Mantém esta tela em dia com o banco: tenta de novo o que não foi gravado e, se outro aparelho salvou algo mais novo
+   * (e aqui não há nada por gravar nem investigação aberta), carrega a versão dele.
+   */
+  async function verificarOutroAparelho() {
+    if (!historyReady || conflict || !temServidor() || document.visibilityState === 'hidden') return
+    if (pendenteRef.current) { setTentarDeNovo((n) => n + 1); return }
+    if (investigandoRef.current || verificandoRef.current) return
+    verificandoRef.current = true
+    try {
+      const { disponivel, marca } = await marcaDoServidor()
+      setStorageMode(modoDeArmazenamento())
+      if (!disponivel || !marca || marca.atualizadoEm === marcaConhecida() || pendenteRef.current) return
+      const saved = await loadReconciliationSession()
+      if (!saved?.files || pendenteRef.current) return
+      const hora = saved.savedAt ? new Date(saved.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''
+      applySavedSession(saved, `Atualizado com as alterações de ${saved.savedBy || 'outro aparelho'}${hora ? ` às ${hora}` : ''}.`, true)
+      listOriginalFiles().then(setOriginals)
+    } finally { verificandoRef.current = false }
+  }
+  verificarRef.current = verificarOutroAparelho
+
+  useEffect(() => {
+    const verificar = () => verificarRef.current()
+    const emIntervalo = window.setInterval(verificar, 20000)
+    const aoVoltar = () => { if (document.visibilityState === 'visible') verificar() }
+    const avisoAoSair = (event) => { if (pendenteRef.current && temServidor()) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('focus', verificar)
+    window.addEventListener('online', verificar)
+    window.addEventListener('storage', verificar) // o PharmaMind renovou a sessão (login de novo): reenvia o que ficou pendente
+    document.addEventListener('visibilitychange', aoVoltar)
+    window.addEventListener('beforeunload', avisoAoSair)
+    return () => {
+      window.clearInterval(emIntervalo)
+      window.removeEventListener('focus', verificar)
+      window.removeEventListener('online', verificar)
+      window.removeEventListener('storage', verificar)
+      document.removeEventListener('visibilitychange', aoVoltar)
+      window.removeEventListener('beforeunload', avisoAoSair)
+    }
+  }, [])
 
   /** Conflito: a pessoa escolheu manter o que está nesta tela. */
   async function keepMine() {
@@ -1164,7 +1245,7 @@ export default function App() {
     const saved = await loadReconciliationSession()
     setConflict(null)
     setStorageMode(modoDeArmazenamento())
-    if (saved?.files) applySavedSession(saved, 'Versão salva por outro aparelho carregada.')
+    if (saved?.files) applySavedSession(saved, 'Versão salva por outro aparelho carregada.', true)
     listOriginalFiles().then(setOriginals)
   }
 
@@ -1183,15 +1264,18 @@ export default function App() {
   }
 
   function saveStaffMember(person) {
+    editouEquipeRef.current = true
     setStaff((current) => current.some((item) => item.id === person.id) ? current.map((item) => item.id === person.id ? { ...item, ...person } : item) : [...current, person])
   }
 
   function toggleStaffActive(personId) {
+    editouEquipeRef.current = true
     setStaff((current) => current.map((person) => person.id === personId ? { ...person, active: person.active === false } : person))
   }
 
   function deleteStaffMember(person) {
     if (!window.confirm(`Apagar ${person.name} da equipe? O cadastro será removido da equipe, mas os dados dos relatórios já importados não serão apagados.`)) return false
+    editouEquipeRef.current = true
     setStaff((current) => current.filter((item) => item.id !== person.id))
     return true
   }
@@ -1200,6 +1284,9 @@ export default function App() {
     if (!window.confirm('Limpar os relatórios salvos? Os arquivos importados (inclusive os originais guardados no banco) e o resultado atual serão removidos, para todos os aparelhos.')) return
     try {
       await clearReconciliationSession()
+      editouEquipeRef.current = false
+      pendenteRef.current = false
+      ultimoSalvoRef.current = null
       setFiles({ ...EMPTY_FILES })
       setPixSourceType('paggpix')
       setOutput(null)
@@ -1256,7 +1343,9 @@ export default function App() {
       setOriginals((current) => { const next = { ...current }; delete next[key]; return next })
       const hasRemainingReports = Object.values(nextFiles).some(Boolean)
       if (hasRemainingReports) {
-        await saveReconciliationSession({ files: nextFiles, toleranceValue, toleranceHours, splitSuggestionMinutes, manualUnmatches: emptyManualState, manualMatches: emptyManualState, manualReceipts: emptyManualState, returnMatches: emptyManualState, reconciliationHistory })
+        const sessaoDepois = { ...currentSession(), files: nextFiles, manualUnmatches: emptyManualState, manualMatches: emptyManualState, manualReceipts: emptyManualState, returnMatches: emptyManualState }
+        const info = await saveReconciliationSession(sessaoDepois)
+        if (info.modo === 'servidor') ultimoSalvoRef.current = JSON.stringify(sessaoDepois)
         const savedAt = new Date().toISOString()
         setHistorySavedAt(savedAt)
         setHistoryMessage(`“${report.fileName}” foi apagado. Os demais relatórios continuam salvos.`)
@@ -1271,14 +1360,17 @@ export default function App() {
   }
 
   function saveAnalystMarker(markerKey, marker) {
+    editouEquipeRef.current = true
     setAnalystMarkers((current) => ({ ...current, [markerKey]: marker }))
   }
 
   function removeAnalystMarker(markerKey) {
+    editouEquipeRef.current = true
     setAnalystMarkers((current) => { const next = { ...current }; delete next[markerKey]; return next })
   }
 
   function setAnalystMarkerGroup(markerKeys, shouldMark) {
+    editouEquipeRef.current = true
     setAnalystMarkers((current) => {
       const next = { ...current }
       if (shouldMark) {

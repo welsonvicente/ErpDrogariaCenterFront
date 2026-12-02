@@ -69,6 +69,25 @@ export async function loadReconciliationSession() {
   return navegador.loadReconciliationSession()
 }
 
+/** A versão que esta tela conhece (a que carregou ou a última que ela mesma salvou). */
+export const marcaConhecida = () => marca
+
+/**
+ * Pergunta ao banco, sem baixar os relatórios, qual é a versão mais recente. `disponivel: false` = não deu para
+ * saber (sem login, sem rede, sessão expirada); `marca: null` = o banco ainda está vazio.
+ */
+export async function marcaDoServidor() {
+  if (!credenciais()) return { disponivel: false, marca: null }
+  try {
+    const resposta = await chamar('/sessao/marca')
+    if (!resposta.ok) {
+      if (resposta.status === 401) modo = 'sessao-expirada'
+      return { disponivel: false, marca: null }
+    }
+    return { disponivel: true, marca: (await resposta.json()).marca ?? null }
+  } catch { return { disponivel: false, marca: null } }
+}
+
 /**
  * Salva no banco (e, como plano B, no navegador). Devolve `{ modo, savedAt }`. Se outro aparelho salvou uma versão
  * mais nova, lança `ConflitoDeVersao` SEM sobrescrever — a tela pergunta o que fazer. `forcar` mantém a versão desta tela.
