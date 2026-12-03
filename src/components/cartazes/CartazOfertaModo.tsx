@@ -17,6 +17,7 @@ import {
   layoutFolhaOferta,
   ofertasDaPlanilha,
   pdfDasFolhas,
+  htmlParaImpressao,
   type OfertaCartaz,
   type OfertaLote,
 } from '../../utils/cartazOfertaEngine';
@@ -205,6 +206,34 @@ export function CartazOfertaModo({ ofertasRecebidas, aoReceberOfertas, campanha 
       }
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível gerar o arquivo.');
+    } finally {
+      setGerando('');
+    }
+  }
+
+  /** Imprime direto em A4 (a orientação vem do layout): evita o papel "Carta" que algumas impressoras assumem. */
+  async function imprimir() {
+    if (!fundo || totalItens === 0) return;
+    setGerando('imprimir');
+    setErro('');
+    try {
+      const imagens = folhas().map((canvas) => canvas.toDataURL('image/jpeg', 0.96));
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentDocument;
+      const janela = iframe.contentWindow;
+      if (!doc || !janela) throw new Error('Não foi possível preparar a impressão.');
+      doc.open();
+      doc.write(htmlParaImpressao(imagens, layoutFolhaOferta(porFolha).orientacao));
+      doc.close();
+      await Promise.all(Array.from(doc.images).map((img) => (img.complete ? Promise.resolve() : new Promise<void>((resolve) => { img.onload = img.onerror = () => resolve(); }))));
+      janela.focus();
+      janela.print();
+      window.setTimeout(() => iframe.remove(), 120_000);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível imprimir.');
     } finally {
       setGerando('');
     }
@@ -513,6 +542,7 @@ export function CartazOfertaModo({ ofertasRecebidas, aoReceberOfertas, campanha 
         <h3 className="cartaz-titulo-secao" style={{ marginTop: 18 }}>Baixar</h3>
         <div className="cartaz-oferta-acoes">
           <button type="button" className="btn-primary" disabled={semConteudo || !!gerando} onClick={() => void baixar('pdf')}>{gerando === 'pdf' ? 'Gerando PDF…' : '⬇️ PDF completo'}</button>
+          <button type="button" className="btn-primary" disabled={semConteudo || !!gerando} onClick={() => void imprimir()} title="Imprime em A4 já na orientação certa, sem depender do papel padrão da impressora">{gerando === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir (A4)'}</button>
           {modo === 'lote' && <button type="button" className="btn-ghost" disabled={semConteudo || !!gerando} onClick={() => void baixar('zip')}>{gerando === 'zip' ? 'Gerando…' : '⬇️ Todas as páginas (ZIP)'}</button>}
           <button type="button" className="btn-ghost" disabled={semConteudo || !!gerando} onClick={() => void baixar('png')}>⬇️ PNG da página</button>
           {modo === 'individual' && <button type="button" className="btn-ghost" disabled={semConteudo || !!gerando} onClick={() => void baixar('jpg')}>⬇️ JPG da página</button>}

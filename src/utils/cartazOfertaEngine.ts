@@ -292,6 +292,25 @@ function juntarBytes(partes: Uint8Array[]) {
   return junto;
 }
 
+/**
+ * Página pronta para imprimir direto (sem passar pelo leitor de PDF). O `@page` fixa A4 e a orientação, então o
+ * navegador não usa o papel que a impressora assume por padrão (muitas vêm em "Carta"/Letter, que é mais estreito
+ * que o A4 e corta o cartaz da direita). Margem de 10 mm, a mesma do PDF.
+ */
+export function htmlParaImpressao(imagens: string[], orientacao: 'retrato' | 'paisagem'): string {
+  const paisagem = orientacao === 'paisagem';
+  const largura = paisagem ? 297 : 210;
+  const altura = paisagem ? 210 : 297;
+  const folhas = imagens.map((src) => `<section><img src="${src}" alt=""></section>`).join('');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cartazes de oferta</title><style>
+@page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: 0; }
+html, body { margin: 0; padding: 0; background: #fff; }
+section { box-sizing: border-box; width: ${largura}mm; height: ${altura - 1}mm; padding: 10mm; display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; }
+section:last-child { break-after: auto; page-break-after: auto; }
+img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+</style></head><body>${folhas}</body></html>`;
+}
+
 /** PDF A4 (uma folha por canvas, JPEG embutido) montado à mão — sem biblioteca de PDF. */
 export async function pdfDasFolhas(canvases: HTMLCanvasElement[]): Promise<Blob> {
   const cod = (t: string) => new TextEncoder().encode(t);
