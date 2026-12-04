@@ -1,9 +1,16 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { Conflito, ResumoColaborador, Setor, Turno } from '../../services/escalaService';
 import { ROTULO_SETOR_CURTO, SETORES } from '../../services/escalaService';
 import { categoriaDoTurno, datasDoPeriodo, diaDaSemana, fmtMinutos, minutos, minutosDoTurno, rotuloDia } from '../../utils/escalas';
 
 type Janela = 'dia' | 'semana' | 'periodo';
+type Ordem = 'funcao' | 'entrada' | 'nome';
+
+/** Horário médio de entrada na janela mostrada (minutos); quem não trabalha nela vai para o fim. */
+export function entradaMedia(usuarioId: string, datas: string[], porChave: Map<string, Turno>): number {
+  const inicios = datas.map((d) => porChave.get(`${usuarioId}|${d}`)).filter((t): t is Turno => !!t && t.tipo === 'TRABALHO' && !!t.inicio).map((t) => minutos(t.inicio!));
+  return inicios.length === 0 ? 24 * 60 : inicios.reduce((a, b) => a + b, 0) / inicios.length;
+}
 
 interface Props {
   inicio: string;
@@ -25,6 +32,7 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
   const [cargo, setCargo] = useState('');
   const [pessoa, setPessoa] = useState('');
   const [periodoDoDia, setPeriodoDoDia] = useState<'' | 'manha' | 'tarde'>('');
+  const [ordem, setOrdem] = useState<Ordem>('funcao');
 
   const todasDatas = useMemo(() => datasDoPeriodo(inicio, fim), [inicio, fim]);
   const tamanho = janela === 'dia' ? 1 : janela === 'semana' ? 7 : todasDatas.length;
@@ -44,13 +52,22 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
   }, [conflitos]);
 
   const cargos = useMemo(() => [...new Set(colaboradores.map((c) => c.cargo))].sort(), [colaboradores]);
-  const linhas = colaboradores.filter((c) => {
+  const filtradas = colaboradores.filter((c) => {
     if (cargo && c.cargo !== cargo) return false;
     if (pessoa && c.usuarioId !== pessoa) return false;
     const dele = datas.map((d) => porChave.get(`${c.usuarioId}|${d}`)).filter((t): t is Turno => !!t);
     if (setor && c.setorPrincipal !== setor && !dele.some((t) => t.setor === setor)) return false;
     if (periodoDoDia && !dele.some((t) => t.tipo === 'TRABALHO' && t.inicio && (periodoDoDia === 'manha' ? minutos(t.inicio) < 11 * 60 : minutos(t.inicio) >= 12 * 60))) return false;
     return true;
+  });
+
+  // por padrão: agrupado pela função principal (Balcão, WhatsApp, Entregas) e, dentro de cada grupo, por horário de entrada
+  const linhas = [...filtradas].sort((a, b) => {
+    const porEntrada = entradaMedia(a.usuarioId, datas, porChave) - entradaMedia(b.usuarioId, datas, porChave);
+    const porNome = a.nome.localeCompare(b.nome, 'pt-BR');
+    if (ordem === 'nome') return porNome;
+    if (ordem === 'entrada') return porEntrada || porNome;
+    return SETORES.indexOf(a.setorPrincipal) - SETORES.indexOf(b.setorPrincipal) || porEntrada || porNome;
   });
 
   const rotuloJanela = datas.length > 0 ? `${rotuloDia(datas[0])}${datas.length > 1 ? ` a ${rotuloDia(datas[datas.length - 1])}` : ''}` : '';
@@ -105,6 +122,14 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
             <option value="tarde">Tarde</option>
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="es-g-ordem">Ordenar por</label>
+          <select id="es-g-ordem" value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)}>
+            <option value="funcao">Função e horário de entrada</option>
+            <option value="entrada">Horário de entrada</option>
+            <option value="nome">Nome</option>
+          </select>
+        </div>
         {janela !== 'periodo' && (
           <div className="es-linha es-direita">
             <button type="button" className="es-mini" disabled={inicioJanela === 0} onClick={() => setDeslocamento(Math.max(0, inicioJanela - tamanho))}>
@@ -139,17 +164,33 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
                 </td>
               </tr>
             )}
-            {linhas.map((c) => {
+            {linhas.map((c, i) => {
+              const novoGrupo = ordem === 'funcao' && (i === 0 || linhas[i - 1].setorPrincipal !== c.setorPrincipal);
+              const funcoes = c.funcoes && c.funcoes.length > 0 ? c.funcoes : [c.setorPrincipal];
               const total = datas.reduce((acc, d) => acc + minutosDoTurno(porChave.get(`${c.usuarioId}|${d}`) ?? { tipo: 'FOLGA', inicio: null, fim: null, intervaloInicio: null, intervaloFim: null }), 0);
               return (
-                <tr key={c.usuarioId} className={c.ativo ? '' : 'es-inativo'}>
+                <Fragment key={c.usuarioId}>
+                  {novoGrupo && (
+                    <tr className="es-grupo">
+                      <th colSpan={datas.length + 2} scope="colgroup" className={`setor-${c.setorPrincipal.toLowerCase()}`}>
+                        {ROTULO_SETOR_CURTO[c.setorPrincipal]}
+                      </th>
+                    </tr>
+                  )}
+                <tr className={c.ativo ? '' : 'es-inativo'}>
                   <td className="es-col-nome">
                     <strong>
                       {c.icone} {c.nome}
                     </strong>
-                    <small>
-                      {c.cargo} · {ROTULO_SETOR_CURTO[c.setorPrincipal]}
-                    </small>
+                    <small>{c.cargo}</small>
+                    <span className="es-funcoes-chips" title="Funções que a pessoa pode exercer">
+                      {funcoes.map((s) => (
+                        <i key={s} className={`es-chip setor-${s.toLowerCase()}`}>
+                          {ROTULO_SETOR_CURTO[s]}
+                        </i>
+                      ))}
+                    </span>
+                    {c.substitutoImediato && <small className="es-imediato">⭐ Substituto imediato de entregas</small>}
                   </td>
                   {datas.map((d) => (
                     <td key={d}>
@@ -158,6 +199,7 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
                   ))}
                   <td className="es-col-total">{fmtMinutos(total)}</td>
                 </tr>
+                </Fragment>
               );
             })}
           </tbody>
@@ -182,6 +224,9 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
         </span>
         <span>
           <i style={{ background: '#dcdfe4' }} /> Ausência
+        </span>
+        <span>
+          <i className="es-chip setor-balcao">Balcão</i> <i className="es-chip setor-whatsapp">WhatsApp</i> <i className="es-chip setor-entregas">Entregas</i> setor do dia
         </span>
         <span>⚠ conflito neste dia</span>
         <span>Clique em um dia para ver os detalhes e alterar.</span>
@@ -218,7 +263,7 @@ function Celula({ turno, problema, onClick }: { turno: Turno | undefined; proble
             {turno.inicio}–{turno.fim}
             {aviso}
           </b>
-          <small>
+          <small className={`es-cel-setor ${turno.setor ? `setor-${turno.setor.toLowerCase()}` : ''}`}>
             {turno.setor ? ROTULO_SETOR_CURTO[turno.setor] : ''}
             {turno.funcao === 'SUBSTITUTO' ? ' · subst.' : turno.funcao === 'REFORCO' ? ' · reforço' : ''}
           </small>

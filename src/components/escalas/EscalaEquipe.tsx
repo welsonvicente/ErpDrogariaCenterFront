@@ -20,6 +20,7 @@ export const PERFIL_INICIAL: PerfilEscala = {
   diasFolga: [],
   podeSubstituirEntrega: false,
   substitutoAtivo: false,
+  substitutoImediato: false,
   ativo: true,
   observacoes: null,
   status: 'ATIVO',
@@ -109,7 +110,7 @@ export function EscalaEquipe({ onMudou }: { onMudou: () => void }) {
                   <td>{e ? ROTULO_MODELO[e.modelo] : '—'}</td>
                   <td className="num">{e ? fmtMinutos(e.cargaSemanalMin) : '—'}</td>
                   <td>{e && e.diasFolga.length > 0 ? e.diasFolga.map((d) => DIAS_SEMANA[d]).join(', ') : '—'}</td>
-                  <td>{e?.substitutoAtivo ? <span className="es-selo aprovada">substituto ativo</span> : e?.podeSubstituirEntrega ? <span className="es-selo">pode substituir</span> : '—'}</td>
+                  <td>{e?.substitutoImediato ? <span className="es-selo aprovada">⭐ substituto imediato</span> : e?.substitutoAtivo ? <span className="es-selo aprovada">substituto ativo</span> : e?.podeSubstituirEntrega ? <span className="es-selo">pode substituir</span> : '—'}</td>
                   <td className="num">
                     {e && (
                       <button type="button" className="es-mini" onClick={() => setComAusencia(c)} title="Registrar férias, atestado ou afastamento por período">
@@ -184,6 +185,7 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
     }
     const perfil: PerfilEscala = { ...p, horarioHabitual: hIni && hFim ? { inicio: hIni, fim: hFim } : null, horarioFixo: p.horarioFixo && !!hIni && !!hFim, cargaSemanalMin: Math.round(horas * 60), setoresExtras: p.setoresExtras.filter((s) => s !== p.setorPrincipal) };
     if (!perfil.podeSubstituirEntrega) perfil.substitutoAtivo = false;
+    if (!perfil.substitutoAtivo) perfil.substitutoImediato = false;
     setSalvando(true);
     try {
       await escalaService.salvarColaborador(colab.usuarioId, perfil);
@@ -335,6 +337,15 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
                 <span>
                   Substituto de entrega ativo
                   <small>Ligado = o gerador pode usar essa pessoa nas entregas. Desligue quando não quiser.</small>
+                </span>
+              </label>
+            )}
+            {p.podeSubstituirEntrega && p.substitutoAtivo && (
+              <label className="es-check">
+                <input type="checkbox" checked={!!p.substitutoImediato} onChange={(e) => mudar('substitutoImediato', e.target.checked)} />
+                <span>
+                  ⭐ Substituto imediato de entregas
+                  <small>Assume quando um entregador folga, por isso nunca folga no mesmo dia que os entregadores. Só pode haver um; marcar aqui tira a marca de quem já era.</small>
                 </span>
               </label>
             )}

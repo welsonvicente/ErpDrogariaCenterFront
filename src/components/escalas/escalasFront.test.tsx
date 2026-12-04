@@ -10,6 +10,7 @@ import { escalaEmDestaque } from './EscalaPainel';
 import { fimDoPeriodo } from './EscalaLista';
 import { horasDeFaixas } from './EscalaRegras';
 import { janelaDoDesenho } from './AgendaColaborador';
+import { entradaMedia } from './EscalaGrade';
 import { resumoDaReorganizacao } from './AusenciasModal';
 import { GarantiaCobertura, horasSemNinguem } from './GarantiaCobertura';
 import { AvisosTrabalhistas, SeletorModelo } from './ModeloEscolha';
@@ -63,6 +64,44 @@ describe('EscalaGrade (mapa de presença e folgas)', () => {
     const tabela = within(screen.getByRole('table'));
     expect(tabela.queryByText(/Ana/)).not.toBeInTheDocument();
     expect(tabela.getByText(/Beto/)).toBeInTheDocument();
+  });
+});
+
+describe('EscalaGrade: ordem e funções', () => {
+  const cla: ResumoColaborador = { usuarioId: 'cla', nome: 'Cláudia', icone: '🙂', cargo: 'Balconista', setorPrincipal: 'BALCAO', funcoes: ['BALCAO', 'WHATSAPP'], ativo: true };
+  const sha: ResumoColaborador = { usuarioId: 'sha', nome: 'Shakira', icone: '🙂', cargo: 'Balconista', setorPrincipal: 'BALCAO', funcoes: ['BALCAO', 'WHATSAPP'], ativo: true };
+  const eve: ResumoColaborador = { usuarioId: 'eve', nome: 'Ewerton', icone: '🛵', cargo: 'Entregador', setorPrincipal: 'ENTREGAS', funcoes: ['ENTREGAS'], substitutoImediato: false, ativo: true };
+  const jv: ResumoColaborador = { usuarioId: 'jv', nome: 'João Victor', icone: '🙂', cargo: 'Balconista', setorPrincipal: 'BALCAO', funcoes: ['BALCAO', 'ENTREGAS'], substitutoImediato: true, ativo: true };
+  const turnos = [turno('cla', '2026-12-07', { inicio: '11:00', fim: '21:00' }), turno('sha', '2026-12-07', { inicio: '07:00', fim: '15:20' }), turno('eve', '2026-12-07', { inicio: '11:00', fim: '21:00' }), turno('jv', '2026-12-07', { inicio: '07:30', fim: '16:54' })];
+  const nomes = () => within(screen.getByRole('table')).getAllByRole('row').map((r) => r.textContent ?? '');
+
+  it('a média de entrada ignora folga e põe quem não trabalha no fim', () => {
+    const mapa = new Map(turnos.map((t) => [`${t.usuarioId}|${t.data}`, t]));
+    expect(entradaMedia('sha', ['2026-12-07', '2026-12-08'], mapa)).toBe(7 * 60);
+    expect(entradaMedia('sha', ['2026-12-08'], mapa)).toBe(24 * 60);
+  });
+
+  it('agrupa por função e põe quem entra mais cedo primeiro (Shakira antes de Cláudia)', async () => {
+    render(<EscalaGrade inicio="2026-12-07" fim="2026-12-13" colaboradores={[cla, sha, eve, jv]} turnos={turnos} conflitos={[]} onClicar={() => undefined} />);
+    const linhas = nomes();
+    const ordem = ['Shakira', 'João Victor', 'Cláudia', 'Ewerton'].map((n) => linhas.findIndex((l) => l.includes(n)));
+    expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
+    // o cabeçalho de grupo Entregas vem depois do grupo Balcão
+    expect(linhas.findIndex((l) => l.startsWith('Balcão'))).toBeLessThan(linhas.findIndex((l) => l.startsWith('Entregas')));
+    await userEvent.selectOptions(screen.getByLabelText('Ordenar por'), 'nome');
+    const porNome = nomes().filter((l) => /Cláudia|Ewerton|João|Shakira/.test(l)).map((l) => (l.match(/Cláudia|Ewerton|João Victor|Shakira/) ?? [''])[0]);
+    expect(porNome).toEqual(['Cláudia', 'Ewerton', 'João Victor', 'Shakira']);
+  });
+
+  it('mostra todas as funções de cada pessoa e destaca o substituto imediato de entregas', () => {
+    render(<EscalaGrade inicio="2026-12-07" fim="2026-12-13" colaboradores={[cla, jv]} turnos={turnos} conflitos={[]} onClicar={() => undefined} />);
+    const tabela = within(screen.getByRole('table'));
+    const linhaCla = tabela.getByText(/Cláudia/).closest('tr')!;
+    expect(within(linhaCla).getByText('WhatsApp', { selector: 'i' })).toBeInTheDocument();
+    expect(within(linhaCla).getAllByText('Balcão', { selector: 'i' }).length).toBeGreaterThan(0);
+    const linhaJv = tabela.getByText(/João Victor/).closest('tr')!;
+    expect(within(linhaJv).getByText(/Substituto imediato de entregas/)).toBeInTheDocument();
+    expect(within(linhaJv).getByText('Entregas', { selector: 'i' })).toBeInTheDocument();
   });
 });
 

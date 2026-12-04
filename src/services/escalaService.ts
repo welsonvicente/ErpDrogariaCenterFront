@@ -71,6 +71,7 @@ export interface PerfilEscala {
   diasFolga: number[];
   podeSubstituirEntrega: boolean;
   substitutoAtivo: boolean;
+  substitutoImediato?: boolean;
   ativo: boolean;
   observacoes: string | null;
   status: StatusColaborador;
@@ -163,6 +164,8 @@ export interface ResumoColaborador {
   setorPrincipal: Setor;
   /** Todas as funções (setores) que a pessoa exerce, a principal primeiro. */
   funcoes?: Setor[];
+  /** Substituto imediato de Entregas: assume quando um entregador folga e nunca folga junto com eles. */
+  substitutoImediato?: boolean;
   ativo: boolean;
 }
 
