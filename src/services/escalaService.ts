@@ -52,6 +52,7 @@ export interface ConfigEscala {
   excessoAcima: number;
   trocas?: { exigirAceiteColega: boolean };
   modeloPadrao?: ModeloEscala;
+  cargaCincoDoisMin?: number;
 }
 
 export interface PerfilEscala {

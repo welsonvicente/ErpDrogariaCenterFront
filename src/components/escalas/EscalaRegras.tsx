@@ -198,12 +198,17 @@ export function EscalaRegras({ onMudou }: { onMudou: () => void }) {
 
       <h3>Modelo de escala</h3>
       <p className="es-dica">Modelo usado por padrão ao cadastrar colaboradores e ao gerar uma escala. Se não cumprir as regras de jornada abaixo, o sistema mostra um aviso (não bloqueia).</p>
-      <div className="es-campos">
+      <div className="es-campos es-campos-alinhados es-campos-topo">
         <SeletorModelo id="rg-modelo" rotulo="Modelo de escala padrão da loja" valor={cfg.modeloPadrao ?? 'SEIS_UM'} onChange={(m) => m && setCfg({ ...cfg, modeloPadrao: m })} />
+        <div className="field">
+          <label htmlFor="rg-c52">Carga semanal da escala 5x2 (h)</label>
+          <input id="rg-c52" inputMode="decimal" value={minutosEmHoras(cfg.cargaCincoDoisMin ?? 2520)} onChange={(e) => setCfg({ ...cfg, cargaCincoDoisMin: Math.max(20 * 60, Math.min(44 * 60, horasEmMinutos(e.target.value) || 0)) })} />
+          <small className="es-dica">Hoje 42h; a meta é chegar a 40h. Vale para todo mundo que estiver no 5x2.</small>
+        </div>
       </div>
 
       <h3>Regras de jornada</h3>
-      <div className="es-campos">
+      <div className="es-campos es-campos-alinhados">
         <div className="field">
           <label htmlFor="rg-descanso">Descanso mínimo entre jornadas (h)</label>
           <input id="rg-descanso" inputMode="decimal" value={String(regras.descansoMinimoHoras).replace('.', ',')} onChange={(e) => mudarRegra('descansoMinimoHoras', Number(e.target.value.replace(',', '.')) || 0)} />

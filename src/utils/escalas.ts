@@ -96,3 +96,6 @@ export function conflitosDoDia(conflitos: Conflito[], data: string, usuarioId?: 
 }
 
 export const GRAVIDADE_ROTULO = { ERRO: 'Grave', AVISO: 'Atenção', INFO: 'Informação' } as const;
+
+/** Carga semanal que vale para o modelo: no 5x2 é a definida nas Regras (hoje 42h); nos demais, a do cadastro. */
+export const cargaDoModelo = (modelo: ModeloEscala, cargaCadastro: number, cargaCincoDoisMin?: number) => (modelo === 'CINCO_DOIS' ? (cargaCincoDoisMin ?? 42 * 60) : cargaCadastro);

@@ -252,3 +252,11 @@ textarea.es-area { width: 100%; min-height: 70px; resize: vertical; font: inheri
 .es-agenda-folga.aus { background: #dcdfe4; color: #444; }
 .es-agenda-texto small { display: block; color: var(--ink-soft); }
 @media (max-width: 640px) { .es-agenda-dia { grid-template-columns: 64px 1fr; } .es-agenda-texto { grid-column: 1 / -1; } .es-agenda-eixo { margin: 0 0 0 70px; } }
+
+/* campos lado a lado com rótulos de 1 ou 2 linhas: as caixas ficam todas na mesma linha */
+.es-campos-alinhados .field { display: flex; flex-direction: column; }
+.es-campos-alinhados .field > label { flex: 1 1 auto; display: flex; align-items: flex-end; margin-bottom: 4px; }
+.es-campos-alinhados .field > input, .es-campos-alinhados .field > select { width: 100%; box-sizing: border-box; margin: 0; }
+/* campos com texto de ajuda embaixo: rótulo com altura de duas linhas para as caixas alinharem */
+.es-campos-topo { align-items: start; }
+.es-campos-topo .field > label { flex: 0 0 auto; min-height: 2.7em; }

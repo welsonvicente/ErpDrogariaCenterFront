@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ColaboradorEscala, ConfigEscala, Escala, ModeloEscala, StatusEscala, TipoPeriodo } from '../../services/escalaService';
 import { ROTULO_MODELO, ROTULO_STATUS, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
-import { avisosDoModelo, fmtDataCompleta, hojeISO, segundaDaSemana, somarDias } from '../../utils/escalas';
+import { avisosDoModelo, cargaDoModelo, fmtDataCompleta, hojeISO, segundaDaSemana, somarDias } from '../../utils/escalas';
 import { Modal } from './Modal';
 import { AvisosTrabalhistas, SeletorModelo } from './ModeloEscolha';
 
@@ -164,7 +164,7 @@ function ModalNova({ simulacao, automatico, inicioSugerido: sugerido, onFechar, 
   const avisos = config
     ? pessoas
         .filter((p) => p.escala && p.escala.ativo && p.escala.status === 'ATIVO' && (!simulacao || marcados.has(p.usuarioId)))
-        .flatMap((p) => avisosDoModelo({ nome: p.nome, modelo: modelo || p.escala!.modelo, cargaSemanalMin: p.escala!.cargaSemanalMin, diasTrabalhoSemana: modelo ? null : p.escala!.diasTrabalhoSemana }, config.regras))
+        .flatMap((p) => avisosDoModelo({ nome: p.nome, modelo: modelo || p.escala!.modelo, cargaSemanalMin: cargaDoModelo(modelo || p.escala!.modelo, p.escala!.cargaSemanalMin, config.cargaCincoDoisMin), diasTrabalhoSemana: modelo ? null : p.escala!.diasTrabalhoSemana }, config.regras))
     : [];
 
   async function criar(e: FormEvent) {

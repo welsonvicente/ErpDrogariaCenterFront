@@ -2,7 +2,7 @@ import type { ModeloEscala } from '../../services/escalaService';
 import { MODELOS_ESCOLHA, ROTULO_MODELO } from '../../services/escalaService';
 
 export const DESCRICAO_MODELO: Partial<Record<ModeloEscala, string>> = {
-  CINCO_DOIS: '5 dias de trabalho e 2 de folga por semana. Com 44h semanais dá 8h48 por dia, o que exige acordo de compensação de horas.',
+  CINCO_DOIS: '5 dias de trabalho e 2 de folga por semana, com a carga semanal do 5x2 definida nas Regras (hoje 42h = 8h24 por dia; com 40h seriam 8h por dia).',
   SEIS_UM: '6 dias de trabalho e 1 de folga por semana. Com 44h semanais dá 7h20 por dia, dentro da jornada normal.',
   DOZE_TRINTA_SEIS: '12h de trabalho e 36h de descanso. Só vale com acordo individual escrito ou convenção coletiva (CLT, art. 59-A).',
 };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ColaboradorEscala, ConfigEscala, ModeloEscala, PerfilEscala, Setor, StatusColaborador } from '../../services/escalaService';
 import { DIAS_SEMANA, ROTULO_MODELO, ROTULO_SETOR_CURTO, ROTULO_STATUS_COLABORADOR, SETORES, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
-import { avisosDoModelo, fmtMinutos } from '../../utils/escalas';
+import { avisosDoModelo, cargaDoModelo, fmtMinutos } from '../../utils/escalas';
 import { AgendaColaborador } from './AgendaColaborador';
 import { AvisosTrabalhistas } from './ModeloEscolha';
 import { Modal } from './Modal';
@@ -135,7 +135,7 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
 
   const mudar = <K extends keyof PerfilEscala>(k: K, v: PerfilEscala[K]) => setP((x) => ({ ...x, [k]: v }));
   const horasCarga = Number(carga.replace(',', '.'));
-  const avisos = config && Number.isFinite(horasCarga) && horasCarga > 0 ? avisosDoModelo({ nome: colab.nome, modelo: p.modelo, cargaSemanalMin: Math.round(horasCarga * 60), diasTrabalhoSemana: p.diasTrabalhoSemana }, config.regras) : [];
+  const avisos = config && Number.isFinite(horasCarga) && horasCarga > 0 ? avisosDoModelo({ nome: colab.nome, modelo: p.modelo, cargaSemanalMin: cargaDoModelo(p.modelo, Math.round(horasCarga * 60), config.cargaCincoDoisMin), diasTrabalhoSemana: p.diasTrabalhoSemana }, config.regras) : [];
   const alternar = <T,>(lista: T[], v: T) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 
   async function salvar(e: FormEvent) {
@@ -210,7 +210,15 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
           </div>
           <div className="field">
             <label htmlFor="eq-modelo">Modelo de escala</label>
-            <select id="eq-modelo" value={p.modelo} onChange={(e) => mudar('modelo', e.target.value as ModeloEscala)}>
+            <select
+              id="eq-modelo"
+              value={p.modelo}
+              onChange={(e) => {
+                const m = e.target.value as ModeloEscala;
+                mudar('modelo', m);
+                if (m === 'CINCO_DOIS') setCarga(String((config?.cargaCincoDoisMin ?? 42 * 60) / 60).replace('.', ','));
+              }}
+            >
               {(Object.keys(ROTULO_MODELO) as ModeloEscala[]).map((m) => (
                 <option key={m} value={m}>
                   {ROTULO_MODELO[m]}
@@ -220,7 +228,8 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
           </div>
           <div className="field">
             <label htmlFor="eq-carga">Carga semanal (horas)</label>
-            <input id="eq-carga" inputMode="decimal" value={carga} onChange={(e) => setCarga(e.target.value)} required />
+            <input id="eq-carga" inputMode="decimal" value={carga} onChange={(e) => setCarga(e.target.value)} required readOnly={p.modelo === 'CINCO_DOIS'} />
+            {p.modelo === 'CINCO_DOIS' && <small className="es-dica">No 5x2 a carga vem das Regras da loja.</small>}
           </div>
           {p.modelo === 'PERSONALIZADO' && (
             <div className="field">
