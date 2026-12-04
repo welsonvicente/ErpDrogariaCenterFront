@@ -18,7 +18,9 @@ import { ManagerPrecoVendaPage } from './pages/ManagerPrecoVendaPage';
 import { ManagerCalendarioComprasPage } from './pages/ManagerCalendarioComprasPage';
 import { ManagerCriticaPedidoPage } from './pages/ManagerCriticaPedidoPage';
 import { ManagerConciliadorPage } from './pages/ManagerConciliadorPage';
+import { ManagerEscalasPage } from './pages/ManagerEscalasPage';
 import { ManagerPontoPage } from './pages/ManagerPontoPage';
+import { MinhaEscalaPage } from './pages/MinhaEscalaPage';
 import { PontoTerminalPage } from './pages/PontoTerminalPage';
 import { OrganizationLoginPage } from './pages/OrganizationLoginPage';
 import { OrganizationRequiredPage } from './pages/OrganizationRequiredPage';
@@ -103,6 +105,7 @@ function App() {
           <Route index element={<EmployeeCodePage />} />
           <Route path="funcionario" element={<EmployeeCodePage />} />
           <Route path="funcionario/lancar" element={<EmployeeExpensePage />} />
+          <Route path="funcionario/escala" element={<MinhaEscalaPage />} />
 
           {/* Ferramentas do balcão — usáveis por funcionário e por gerente. */}
           <Route path="cartazes" element={<CartazesPage />} />
@@ -199,6 +202,15 @@ function App() {
             element={
               <ProtectedRoute>
                 <ManagerPontoPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Equipe — gerador inteligente de escalas: gerar, conferir, publicar, trocas, simulador e relatórios. */}
+          <Route
+            path="gerente/escalas"
+            element={
+              <ProtectedRoute>
+                <ManagerEscalasPage />
               </ProtectedRoute>
             }
           />

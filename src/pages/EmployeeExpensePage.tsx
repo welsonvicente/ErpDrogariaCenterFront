@@ -203,6 +203,9 @@ export function EmployeeExpensePage() {
           <Link className="btn-ghost" to={urlFerramentaCartazes(orgSlug)}>
             🖼️ Cartazes e panfletos
           </Link>
+          <Link className="btn-ghost" to={`/${orgSlug}/funcionario/escala`}>
+            🗓️ Minha escala
+          </Link>
           <Link className="btn-ghost" to={urlFerramentaFolgas(orgSlug)}>
             📅 Folgas
           </Link>
