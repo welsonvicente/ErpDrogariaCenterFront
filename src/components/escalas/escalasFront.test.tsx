@@ -10,6 +10,8 @@ import { escalaEmDestaque } from './EscalaPainel';
 import { fimDoPeriodo } from './EscalaLista';
 import { horasDeFaixas } from './EscalaRegras';
 import { janelaDoDesenho } from './AgendaColaborador';
+import { resumoDaReorganizacao } from './AusenciasModal';
+import { GarantiaCobertura, horasSemNinguem } from './GarantiaCobertura';
 import { AvisosTrabalhistas, SeletorModelo } from './ModeloEscolha';
 
 const ana: ResumoColaborador = { usuarioId: 'ana', nome: 'Ana', icone: '🧑‍⚕️', cargo: 'Balconista', setorPrincipal: 'BALCAO', ativo: true };
@@ -166,5 +168,30 @@ describe('modelo de escala na tela', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     rerender(<AvisosTrabalhistas avisos={['Ana: precisa de acordo.']} />);
     expect(within(screen.getByRole('alert')).getByText('Ana: precisa de acordo.')).toBeInTheDocument();
+  });
+});
+
+describe('garantia de cobertura e férias', () => {
+  const horas = (vazias: number[]) => Array.from({ length: 24 }, (_, hora) => (hora >= 7 && hora < 21 ? { hora, presentes: vazias.includes(hora) ? 0 : 1, minimo: 1, desejado: 1, status: vazias.includes(hora) ? ('FALTA' as const) : ('MINIMO' as const) } : { hora, presentes: 0, minimo: 0, desejado: 0, status: 'FECHADO' as const }));
+  const dia = (data: string, entregas: number[]): CoberturaDia => ({ data, porSetor: { BALCAO: horas([]), WHATSAPP: horas([]), ENTREGAS: horas(entregas) } });
+
+  it('confirma quando os três setores têm alguém em todo o horário', () => {
+    render(<GarantiaCobertura cobertura={[dia('2026-12-07', [])]} />);
+    expect(screen.getByRole('status')).toHaveTextContent(/Cobertura garantida/);
+  });
+
+  it('aponta o setor e as horas sem ninguém, ignorando horas fechadas', () => {
+    const cob = [dia('2026-12-07', [19, 20]), dia('2026-12-08', [7])];
+    expect(horasSemNinguem(cob).find((h) => h.setor === 'ENTREGAS')).toEqual({ setor: 'ENTREGAS', horas: 3, dias: ['2026-12-07', '2026-12-08'] });
+    expect(horasSemNinguem(cob).find((h) => h.setor === 'BALCAO')?.horas).toBe(0);
+    render(<GarantiaCobertura cobertura={cob} />);
+    const alerta = screen.getByRole('alert');
+    expect(alerta).toHaveTextContent(/Entregas: 3h sem ninguém em 2 dia/);
+    expect(alerta).not.toHaveTextContent(/Balcão:/);
+  });
+
+  it('resume o que aconteceu com as escalas depois de registrar férias', () => {
+    expect(resumoDaReorganizacao({ reorganizadas: [{ id: '1', nome: 'Rascunho' }], publicadasAfetadas: [{ id: '2', nome: 'Publicada' }] })).toMatch(/reorganizada automaticamente: Rascunho.*Já publicada e não alterada: Publicada/);
+    expect(resumoDaReorganizacao({ reorganizadas: [], publicadasAfetadas: [] })).toMatch(/Nenhuma escala existente/);
   });
 });

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { ColaboradorEscala, ConfigEscala, ModeloEscala, PerfilEscala, Setor, StatusColaborador } from '../../services/escalaService';
-import { DIAS_SEMANA, ROTULO_MODELO, ROTULO_SETOR_CURTO, ROTULO_STATUS_COLABORADOR, SETORES, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
-import { avisosDoModelo, cargaDoModelo, fmtMinutos } from '../../utils/escalas';
+import type { Ausencia, ColaboradorEscala, ConfigEscala, ModeloEscala, PerfilEscala, Setor, StatusColaborador } from '../../services/escalaService';
+import { DIAS_SEMANA, ROTULO_AUSENCIA, ROTULO_MODELO, ROTULO_SETOR_CURTO, ROTULO_STATUS_COLABORADOR, SETORES, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
+import { avisosDoModelo, cargaDoModelo, fmtMinutos, hojeISO } from '../../utils/escalas';
 import { AgendaColaborador } from './AgendaColaborador';
+import { AusenciasModal } from './AusenciasModal';
 import { AvisosTrabalhistas } from './ModeloEscolha';
 import { Modal } from './Modal';
 
@@ -31,10 +32,13 @@ export function EscalaEquipe({ onMudou }: { onMudou: () => void }) {
   const [erro, setErro] = useState('');
   const [editando, setEditando] = useState<ColaboradorEscala | null>(null);
   const [config, setConfig] = useState<ConfigEscala | null>(null);
+  const [ausencias, setAusencias] = useState<Ausencia[]>([]);
+  const [comAusencia, setComAusencia] = useState<ColaboradorEscala | null>(null);
 
   const carregar = useCallback(async () => {
     try {
       setLista(await escalaService.colaboradores());
+      setAusencias(await escalaService.listarAusencias().catch(() => []));
       setErro('');
     } catch (e) {
       setErro(mensagemDeErroEscala(e));
@@ -88,7 +92,18 @@ export function EscalaEquipe({ onMudou }: { onMudou: () => void }) {
                       {c.perfilAcesso}
                     </small>
                   </td>
-                  <td>{e ? <span className={`es-status ${e.status}`}>{ROTULO_STATUS_COLABORADOR[e.status]}</span> : '—'}</td>
+                  <td>
+                    {e ? <span className={`es-status ${e.status}`}>{ROTULO_STATUS_COLABORADOR[e.status]}</span> : '—'}
+                    {ausencias
+                      .filter((a) => a.usuarioId === c.usuarioId && a.dataFim >= hojeISO())
+                      .sort((a, b) => a.dataInicio.localeCompare(b.dataInicio))
+                      .slice(0, 2)
+                      .map((a) => (
+                        <small key={a.id} style={{ display: 'block' }}>
+                          🏖️ {ROTULO_AUSENCIA[a.tipo]} {a.dataInicio.slice(8)}/{a.dataInicio.slice(5, 7)}–{a.dataFim.slice(8)}/{a.dataFim.slice(5, 7)}
+                        </small>
+                      ))}
+                  </td>
                   <td>{e ? `${e.cargo} · ${ROTULO_SETOR_CURTO[e.setorPrincipal]}${e.setoresExtras.length ? ` (+${e.setoresExtras.map((s) => ROTULO_SETOR_CURTO[s]).join(', ')})` : ''}` : <span className="es-selo">fora da escala</span>}</td>
                   <td>{e?.observacoes ? <small>{e.observacoes}</small> : '—'}</td>
                   <td>{e ? ROTULO_MODELO[e.modelo] : '—'}</td>
@@ -96,6 +111,11 @@ export function EscalaEquipe({ onMudou }: { onMudou: () => void }) {
                   <td>{e && e.diasFolga.length > 0 ? e.diasFolga.map((d) => DIAS_SEMANA[d]).join(', ') : '—'}</td>
                   <td>{e?.substitutoAtivo ? <span className="es-selo aprovada">substituto ativo</span> : e?.podeSubstituirEntrega ? <span className="es-selo">pode substituir</span> : '—'}</td>
                   <td className="num">
+                    {e && (
+                      <button type="button" className="es-mini" onClick={() => setComAusencia(c)} title="Registrar férias, atestado ou afastamento por período">
+                        🏖️ Férias
+                      </button>
+                    )}{' '}
                     <button type="button" className="es-mini es-mini-principal" onClick={() => setEditando(c)}>
                       {e ? 'Editar' : 'Incluir na escala'}
                     </button>
@@ -107,6 +127,18 @@ export function EscalaEquipe({ onMudou }: { onMudou: () => void }) {
         </table>
       </div>
       {lista.length === 0 && <p className="es-dica">Nenhum funcionário cadastrado ainda. Cadastre em “Funcionários” e volte aqui.</p>}
+
+      {comAusencia && (
+        <AusenciasModal
+          usuarioId={comAusencia.usuarioId}
+          nome={comAusencia.nome}
+          onFechar={() => setComAusencia(null)}
+          onMudou={() => {
+            void carregar();
+            onMudou();
+          }}
+        />
+      )}
 
       {editando && (
         <ModalPerfil

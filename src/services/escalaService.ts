@@ -20,6 +20,8 @@ export const ROTULO_STATUS_COLABORADOR: Record<StatusColaborador, string> = { AT
 export const ROTULO_STATUS: Record<StatusEscala, string> = { RASCUNHO: 'Rascunho', APROVADA: 'Aprovada', PUBLICADA: 'Publicada', ARQUIVADA: 'Arquivada' };
 export const ROTULO_TROCA: Record<TipoTroca, string> = { HORARIO: 'Troca de horário', TURNO: 'Troca de turno', DIA: 'Troca de dia', FOLGA: 'Pedido de folga', SUBSTITUICAO: 'Substituição', AUSENCIA: 'Ausência' };
 export const ROTULO_STATUS_TROCA: Record<StatusTroca, string> = { AGUARDANDO_COLEGA: 'Aguardando o colega', AGUARDANDO_APROVACAO: 'Aguardando aprovação', APROVADA: 'Aprovada', RECUSADA: 'Recusada', CANCELADA: 'Cancelada' };
+export type TipoAusencia = 'FERIAS' | 'ATESTADO' | 'AFASTAMENTO' | 'OUTRO';
+export const ROTULO_AUSENCIA: Record<TipoAusencia, string> = { FERIAS: 'Férias', ATESTADO: 'Atestado', AFASTAMENTO: 'Afastamento', OUTRO: 'Outra ausência' };
 export const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export interface Faixa {
@@ -53,6 +55,7 @@ export interface ConfigEscala {
   trocas?: { exigirAceiteColega: boolean };
   modeloPadrao?: ModeloEscala;
   cargaCincoDoisMin?: number;
+  garantirCobertura?: boolean;
 }
 
 export interface PerfilEscala {
@@ -158,7 +161,27 @@ export interface ResumoColaborador {
   icone: string;
   cargo: string;
   setorPrincipal: Setor;
+  /** Todas as funções (setores) que a pessoa exerce, a principal primeiro. */
+  funcoes?: Setor[];
   ativo: boolean;
+}
+
+export interface Ausencia {
+  id: string;
+  usuarioId: string;
+  nome: string;
+  tipo: TipoAusencia;
+  dataInicio: string;
+  dataFim: string;
+  observacao: string | null;
+  criadoPorNome: string | null;
+}
+
+export interface ResultadoAusencia {
+  /** Escalas em aberto que foram refeitas sozinhas. */
+  reorganizadas: Array<{ id: string; nome: string }>;
+  /** Escalas já publicadas que a mudança atinge e que não foram mexidas. */
+  publicadasAfetadas: Array<{ id: string; nome: string }>;
 }
 
 export interface DetalheEscala {
@@ -387,6 +410,18 @@ export const escalaService = {
   },
   async regerar(id: string, preservarManuais: boolean) {
     return (await api.post<DetalheEscala>(`/escalas/${id}/regerar`, { preservarManuais })).data;
+  },
+  async listarAusencias(usuarioId?: string) {
+    return (await api.get<Ausencia[]>('/escalas/ausencias', { params: usuarioId ? { usuarioId } : {} })).data;
+  },
+  async registrarAusencia(entrada: { usuarioId: string; tipo: TipoAusencia; dataInicio: string; dataFim: string; observacao?: string | null }) {
+    return (await api.post<ResultadoAusencia & { ausencia: Ausencia }>('/escalas/ausencias', entrada)).data;
+  },
+  async removerAusencia(id: string) {
+    return (await api.delete<ResultadoAusencia>(`/escalas/ausencias/${id}`)).data;
+  },
+  async removerFuncao(id: string, entrada: { usuarioId: string; data: string; setor: Setor; escopo: 'DIA' | 'SEMPRE'; motivo?: string }) {
+    return (await api.post<{ detalhe: DetalheEscala; avisos: string[] }>(`/escalas/${id}/remover-funcao`, entrada)).data;
   },
   async salvarTurno(id: string, turno: TurnoEntrada) {
     return (await api.put<DetalheEscala>(`/escalas/${id}/turnos`, turno)).data;

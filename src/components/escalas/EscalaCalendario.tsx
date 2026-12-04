@@ -9,6 +9,8 @@ interface Props {
   fim: string;
   colaboradores: ResumoColaborador[];
   turnos: Turno[];
+  /** Quando informado, clicar no nome de alguém, no detalhe do dia, abre a edição daquela pessoa naquele dia. */
+  onEditar?: (usuarioId: string, data: string) => void;
 }
 
 /** Quem trabalha e quem folga em um dia, já ordenado (trabalho por horário de entrada, depois nome). */
@@ -31,7 +33,7 @@ export function pessoasDoDia(data: string, colaboradores: ResumoColaborador[], t
 }
 
 /** Calendário da escala: uma caixa por dia, com os nomes de quem trabalha (e o horário) e de quem folga. */
-export function EscalaCalendario({ inicio, fim, colaboradores, turnos }: Props) {
+export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar }: Props) {
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const hoje = hojeISO();
 
@@ -43,6 +45,12 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos }: Props) 
   }, [inicio, fim]);
 
   const detalhe = diaAberto ? pessoasDoDia(diaAberto, colaboradores, turnos) : null;
+  const editar = (usuarioId: string) => {
+    if (!diaAberto || !onEditar) return;
+    const dia = diaAberto;
+    setDiaAberto(null);
+    onEditar(usuarioId, dia);
+  };
 
   return (
     <div className="es-painel">
@@ -110,7 +118,7 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos }: Props) 
         <span>
           <i style={{ background: '#dcdfe4' }} /> Ausente
         </span>
-        <span>Clique em um dia para ver o detalhe completo.</span>
+        <span>Clique em um dia para ver o detalhe completo{onEditar ? ' e, no nome da pessoa, para editar o dia dela' : ''}.</span>
       </div>
 
       {diaAberto && detalhe && (
@@ -124,7 +132,7 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos }: Props) 
                 {detalhe.trabalham.map(({ pessoa, turno }) => (
                   <li key={pessoa.usuarioId} className="es-item" style={{ padding: '6px 12px' }}>
                     <span>
-                      {pessoa.icone} <strong>{pessoa.nome}</strong>
+                      {pessoa.icone} {onEditar ? <button type="button" className="es-link" onClick={() => editar(pessoa.usuarioId)}><strong>{pessoa.nome}</strong></button> : <strong>{pessoa.nome}</strong>}
                       <small>
                         {pessoa.cargo}
                         {turno.setor ? ` · ${ROTULO_SETOR_CURTO[turno.setor]}` : ''}
@@ -145,7 +153,7 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos }: Props) 
           </div>
           <div>
             <strong>Folgam ({detalhe.folgam.length})</strong>
-            <p className="es-dica">{detalhe.folgam.length === 0 ? 'Ninguém de folga.' : detalhe.folgam.map((p) => `${p.icone} ${p.nome}`).join(' · ')}</p>
+            {detalhe.folgam.length === 0 ? <p className="es-dica">Ninguém de folga.</p> : <p className="es-dica">{detalhe.folgam.map((p) => <span key={p.usuarioId} style={{ marginRight: 10 }}>{p.icone} {onEditar ? <button type="button" className="es-link" onClick={() => editar(p.usuarioId)}>{p.nome}</button> : p.nome}</span>)}</p>}
           </div>
           {detalhe.ausentes.length > 0 && (
             <div>

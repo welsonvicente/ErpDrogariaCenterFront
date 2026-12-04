@@ -13,6 +13,8 @@ interface Props {
   conflitos: Conflito[];
   modelos: ModeloTurno[];
   somenteLeitura: boolean;
+  /** Tira uma função da pessoa só neste dia ou também do cadastro (sempre). A escala aberta se reorganiza. */
+  onRemoverFuncao?: (setor: Setor, escopo: 'DIA' | 'SEMPRE', motivo: string) => Promise<void>;
   onSalvar: (t: { tipo: TipoDia; inicio: string | null; fim: string | null; intervaloInicio: string | null; intervaloFim: string | null; setor: Setor | null; funcao: string | null; cobrindoUsuarioId: string | null; observacao: string | null; motivo: string }) => Promise<void>;
   onFechar: () => void;
 }
@@ -20,7 +22,7 @@ interface Props {
 const ORIGEM: Record<Turno['origem'], string> = { AUTO: 'Gerado automaticamente', MANUAL: 'Editado à mão', TROCA: 'Veio de uma troca aprovada' };
 
 /** Detalhes de um dia de uma pessoa, com o formulário para alterar (marca o dia como edição manual e grava no histórico). */
-export function EscalaTurnoModal({ colaborador, colaboradores, data, turno, conflitos, modelos, somenteLeitura, onSalvar, onFechar }: Props) {
+export function EscalaTurnoModal({ colaborador, colaboradores, data, turno, conflitos, modelos, somenteLeitura, onSalvar, onRemoverFuncao, onFechar }: Props) {
   const [tipo, setTipo] = useState<TipoDia>(turno?.tipo ?? 'TRABALHO');
   const [inicio, setInicio] = useState(turno?.inicio ?? '07:00');
   const [fim, setFim] = useState(turno?.fim ?? '15:20');
@@ -34,6 +36,23 @@ export function EscalaTurnoModal({ colaborador, colaboradores, data, turno, conf
   const [motivo, setMotivo] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [tirando, setTirando] = useState<{ setor: Setor; escopo: 'DIA' | 'SEMPRE' } | null>(null);
+
+  const funcoes = colaborador.funcoes && colaborador.funcoes.length > 0 ? colaborador.funcoes : [colaborador.setorPrincipal];
+  const setorNoDia = turno?.tipo === 'TRABALHO' ? turno.setor : null;
+
+  async function confirmarRemocao() {
+    if (!tirando || !onRemoverFuncao) return;
+    setErro('');
+    setSalvando(true);
+    try {
+      await onRemoverFuncao(tirando.setor, tirando.escopo, motivo.trim());
+    } catch (e2) {
+      setErro(mensagemDeErroEscala(e2));
+      setSalvando(false);
+      setTirando(null);
+    }
+  }
 
   const doDia = conflitos.filter((c) => c.data === data && (!c.usuarioId || c.usuarioId === colaborador.usuarioId));
   const modelosDoDia = modelos.filter((m) => m.ativo && (m.dias.length === 0 || m.dias.includes(new Date(`${data}T12:00:00`).getDay())));
@@ -97,6 +116,51 @@ export function EscalaTurnoModal({ colaborador, colaboradores, data, turno, conf
         <div>
           <strong style={{ fontSize: 13 }}>Conflitos neste dia</strong>
           <ListaDeConflitos conflitos={doDia} />
+        </div>
+      )}
+
+      {!somenteLeitura && onRemoverFuncao && (
+        <div className="es-funcoes">
+          <strong style={{ fontSize: 13 }}>Funções de {colaborador.nome}</strong>
+          {funcoes.map((s) => (
+            <div key={s} className="es-funcao-linha">
+              <span className={`es-selo ${s === setorNoDia ? 'aprovada' : ''}`}>
+                {ROTULO_SETOR_CURTO[s]}
+                {s === setorNoDia ? ' · neste dia' : ''}
+              </span>
+              {s === setorNoDia && (
+                <button type="button" className="es-mini" disabled={salvando} onClick={() => setTirando({ setor: s, escopo: 'DIA' })}>
+                  Tirar só neste dia
+                </button>
+              )}
+              {funcoes.length > 1 && (
+                <button type="button" className="es-mini es-mini-perigo" disabled={salvando} onClick={() => setTirando({ setor: s, escopo: 'SEMPRE' })}>
+                  Tirar sempre
+                </button>
+              )}
+            </div>
+          ))}
+          {funcoes.length === 1 && <p className="es-dica">Essa é a única função cadastrada. Só dá para tirá-la neste dia (a pessoa fica de folga).</p>}
+          {tirando && (
+            <div className="es-funcao-confirma" role="alertdialog" aria-label="Confirmar retirada da função">
+              <p style={{ margin: 0 }}>
+                {tirando.escopo === 'DIA'
+                  ? funcoes.length > 1
+                    ? `${colaborador.nome} deixa de atuar em ${ROTULO_SETOR_CURTO[tirando.setor]} em ${fmtDataCompleta(data)} e passa para ${ROTULO_SETOR_CURTO[funcoes.find((x) => x !== tirando.setor)!]}.`
+                    : `${colaborador.nome} só tem a função ${ROTULO_SETOR_CURTO[tirando.setor]}; sem ela, fica de folga em ${fmtDataCompleta(data)}.`
+                  : `${ROTULO_SETOR_CURTO[tirando.setor]} sai do cadastro de ${colaborador.nome}: ele(a) não será mais escalado(a) nessa função em nenhuma escala.`}{' '}
+                O restante da escala se reorganiza sozinho, mantendo o que você editou à mão (escalas já publicadas só mudam este dia).
+              </p>
+              <div className="es-modal-acoes">
+                <button type="button" className="btn-ghost" disabled={salvando} onClick={() => setTirando(null)}>
+                  Voltar
+                </button>
+                <button type="button" className="btn-primary" disabled={salvando} onClick={confirmarRemocao}>
+                  {salvando ? 'Reorganizando…' : 'Confirmar e reorganizar'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

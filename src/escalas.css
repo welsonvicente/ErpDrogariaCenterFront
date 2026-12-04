@@ -260,3 +260,15 @@ textarea.es-area { width: 100%; min-height: 70px; resize: vertical; font: inheri
 /* campos com texto de ajuda embaixo: rótulo com altura de duas linhas para as caixas alinharem */
 .es-campos-topo { align-items: start; }
 .es-campos-topo .field > label { flex: 0 0 auto; min-height: 2.7em; }
+
+.es-link { background: none; border: 0; padding: 0; font: inherit; color: var(--es-verde-escuro); text-decoration: underline dotted; cursor: pointer; }
+.es-link:hover { color: var(--es-vermelho); }
+.es-funcoes { border: 1px solid #d9dde3; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fafbfc; }
+.es-funcao-linha { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.es-funcao-linha .es-selo { margin: 0; }
+.es-funcao-confirma { border: 1px solid #e7b4b4; background: #fff1f1; border-radius: 10px; padding: 8px 12px; }
+.es-garantia { border-radius: 12px; padding: 10px 14px; font-size: 13.5px; margin: 0; }
+.es-garantia.ok { background: #eaf6dc; border: 1px solid #b9d98b; color: var(--es-verde-escuro); font-weight: 600; }
+.es-garantia.falta { background: #fff1f1; border: 1px solid #e7b4b4; color: #7a1219; }
+.es-garantia ul { margin: 6px 0 0; padding-left: 18px; }
+.es-garantia li { margin: 3px 0; }

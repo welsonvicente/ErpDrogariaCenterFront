@@ -147,6 +147,14 @@ export function EscalaRegras({ onMudou }: { onMudou: () => void }) {
         <EditorFaixas rotulo="Domingo" faixas={cfg.funcionamento.domingo} onChange={(f) => setCfg({ ...cfg, funcionamento: { ...cfg.funcionamento, domingo: f } })} />
       </div>
 
+      <label className="es-check">
+        <input type="checkbox" checked={cfg.garantirCobertura !== false} onChange={(e) => setCfg({ ...cfg, garantirCobertura: e.target.checked })} />
+        <span>
+          Garantir ao menos 1 pessoa em Balcão, Entregas e WhatsApp em todo o horário de funcionamento
+          <small>Ligado, o gerador nunca aceita um setor vazio com a loja aberta (mesmo que o mínimo abaixo seja 0) e a escala mostra em vermelho onde falta gente.</small>
+        </span>
+      </label>
+
       <GradeMinimos titulo="Mínimo de pessoas por setor — segunda a sábado" faixas={cfg.funcionamento.semana} minimos={cfg.minimos.semana} onChange={(m) => setCfg({ ...cfg, minimos: { ...cfg.minimos, semana: m } })} />
       <GradeMinimos titulo="Mínimo de pessoas por setor — domingo" faixas={cfg.funcionamento.domingo} minimos={cfg.minimos.domingo} onChange={(m) => setCfg({ ...cfg, minimos: { ...cfg.minimos, domingo: m } })} />
 

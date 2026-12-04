@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Conflito, DetalheEscala, Historico, ModeloTurno, TurnoEntrada, Versao } from '../../services/escalaService';
+import type { Conflito, DetalheEscala, Historico, ModeloTurno, Setor, TurnoEntrada, Versao } from '../../services/escalaService';
 import { ROTULO_MODELO, ROTULO_STATUS, conflitosDoErro, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
 import { fmtDataCompleta, fmtDiaMes, somarDias, datasDoPeriodo } from '../../utils/escalas';
 import { EscalaCalendario } from './EscalaCalendario';
+import { GarantiaCobertura } from './GarantiaCobertura';
 import { EscalaConflitos, ListaDeConflitos } from './EscalaConflitos';
 import { EscalaCobertura } from './EscalaCobertura';
 import { EscalaGrade } from './EscalaGrade';
@@ -134,6 +135,15 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
     onMudou();
   }
 
+  async function removerFuncao(setor: Setor, escopo: 'DIA' | 'SEMPRE', motivo: string) {
+    if (!celula) return;
+    const r = await escalaService.removerFuncao(id, { usuarioId: celula.usuarioId, data: celula.data, setor, escopo, motivo: motivo || undefined });
+    setDet(r.detalhe);
+    setCelula(null);
+    setAviso(r.avisos.join(' '));
+    onMudou();
+  }
+
   function imprimir() {
     setAba('mapa');
     document.body.classList.add('imprimindo-escala');
@@ -232,7 +242,9 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
         ))}
       </div>
 
-      {aba === 'calendario' && <EscalaCalendario inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} />}
+      <GarantiaCobertura cobertura={det.cobertura} />
+
+      {aba === 'calendario' && <EscalaCalendario inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} onEditar={arquivada ? undefined : (usuarioId, data) => setCelula({ usuarioId, data })} />}
       {aba === 'mapa' && <EscalaGrade inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} conflitos={det.conflitos} onClicar={(usuarioId, data) => setCelula({ usuarioId, data })} />}
       {aba === 'cobertura' && <EscalaCobertura cobertura={det.cobertura} />}
       {aba === 'conflitos' && <EscalaConflitos conflitos={det.conflitos} />}
@@ -249,6 +261,7 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
           modelos={modelos}
           somenteLeitura={arquivada}
           onSalvar={salvarTurno}
+          onRemoverFuncao={removerFuncao}
           onFechar={() => setCelula(null)}
         />
       )}
