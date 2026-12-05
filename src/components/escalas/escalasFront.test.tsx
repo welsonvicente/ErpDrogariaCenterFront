@@ -158,9 +158,12 @@ describe('regras de apoio das telas', () => {
   it('fimDoPeriodo: semana, quinzena e mês', () => {
     expect(fimDoPeriodo('SEMANAL', '2026-12-07')).toBe('2026-12-13');
     expect(fimDoPeriodo('QUINZENAL', '2026-12-07')).toBe('2026-12-20');
+    // mês inteiro: sempre até o último dia do mês da data de início (inclusive fevereiro e ano bissexto)
     expect(fimDoPeriodo('MENSAL', '2026-12-01')).toBe('2026-12-31');
-    expect(fimDoPeriodo('MENSAL', '2026-01-31')).toBe('2026-02-27');
-    expect(fimDoPeriodo('MENSAL', '2026-12-15')).toBe('2027-01-14');
+    expect(fimDoPeriodo('MENSAL', '2026-01-31')).toBe('2026-01-31');
+    expect(fimDoPeriodo('MENSAL', '2026-12-15')).toBe('2026-12-31');
+    expect(fimDoPeriodo('MENSAL', '2027-02-10')).toBe('2027-02-28');
+    expect(fimDoPeriodo('MENSAL', '2028-02-01')).toBe('2028-02-29');
   });
 
   it('horasDeFaixas lista as horas cheias de funcionamento (domingo em duas faixas)', () => {

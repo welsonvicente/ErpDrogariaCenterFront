@@ -285,3 +285,49 @@ textarea.es-area { width: 100%; min-height: 70px; resize: vertical; font: inheri
 .es-celula .es-cel-setor { font-weight: 700; color: #3f5f00; }
 .es-celula .es-cel-setor.setor-whatsapp { color: #12606f; }
 .es-celula .es-cel-setor.setor-entregas { color: #8a4600; }
+
+/* "A equipe dá conta?" */
+.es-capacidade { border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #d9dde3; background: #fafbfc; }
+.es-capacidade.folgada { background: #eaf6dc; border-color: #b9d98b; }
+.es-capacidade.justa { background: #fff8e1; border-color: #ecd48a; }
+.es-capacidade.insuficiente { background: #fff1f1; border-color: #e7b4b4; }
+.es-capacidade header { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; align-items: baseline; }
+.es-capacidade p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.es-capacidade-barra { height: 8px; border-radius: 999px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+.es-capacidade-barra span { display: block; height: 100%; background: var(--es-verde); }
+.es-capacidade.justa .es-capacidade-barra span { background: #d99a00; }
+.es-capacidade.insuficiente .es-capacidade-barra span { background: var(--es-vermelho); }
+.es-capacidade-setores, .es-capacidade-obs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.es-capacidade-setores li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .7); }
+.es-capacidade-setores li small { flex-basis: 100%; color: var(--ink-soft); }
+.es-capacidade-num { color: var(--ink-soft); }
+.es-capacidade-obs li { padding-left: 4px; }
+.es-capacidade-obs li::before { content: '• '; }
+
+/* alertas em linguagem simples (topo do editor) */
+.es-alertas { border: 1px solid #d9dde3; border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.es-alertas > header { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; align-items: baseline; }
+.es-alertas-grupo { display: flex; flex-direction: column; gap: 6px; }
+.es-alertas-grupo > small { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.es-alerta { border-radius: 10px; padding: 8px 10px; font-size: 13.5px; border: 1px solid; }
+.es-alerta.grave { background: #fff1f1; border-color: #e7b4b4; color: #5c0f15; }
+.es-alerta.atencao { background: #fff8e1; border-color: #ecd48a; color: #5f4700; }
+.es-alerta.info { background: #f1f5f9; border-color: #d3dae2; color: #334155; }
+.es-alerta summary { cursor: pointer; }
+.es-alerta ul { margin: 6px 0 0; padding-left: 20px; }
+.es-alerta li { margin: 3px 0; }
+.es-alerta-dica { margin: 6px 0 0; font-size: 13px; }
+
+/* legenda do mapa de presença: três grupos alinhados */
+.es-legenda-grupos { display: flex; flex-direction: column; gap: 8px; }
+.es-legenda b { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--es-verde-escuro); min-width: 92px; }
+.es-legenda { align-items: center; }
+.es-legenda i.es-chip { width: auto; height: auto; border: 0; border-radius: 999px; padding: 2px 10px; margin: 0; }
+.es-legenda span.es-chip { margin: 0; }
+
+/* dia de loja fechada */
+.es-cal-dia.fechado { background: repeating-linear-gradient(135deg, #f3f4f6, #f3f4f6 8px, #eceef1 8px, #eceef1 16px); border-color: #b9bec6; }
+.es-cal-fechada { font-size: 12px; font-weight: 700; color: #4b5563; }
+.es-grade th.fechado { background: #dcdfe4; color: #374151; }
+.es-dia-loja { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.es-cal-feriado { font-size: 11.5px; font-weight: 700; color: #8a4600; background: #fff3dc; border-radius: 6px; padding: 1px 6px; }

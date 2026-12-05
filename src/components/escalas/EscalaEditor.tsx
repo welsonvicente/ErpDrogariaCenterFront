@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Conflito, DetalheEscala, Historico, ModeloTurno, Setor, TurnoEntrada, Versao } from '../../services/escalaService';
+import type { Conflito, DetalheEscala, Historico, ModeloTurno, ResultadoAusencia, Setor, TurnoEntrada, Versao } from '../../services/escalaService';
 import { ROTULO_MODELO, ROTULO_STATUS, conflitosDoErro, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
 import { fmtDataCompleta, fmtDiaMes, somarDias, datasDoPeriodo } from '../../utils/escalas';
 import { EscalaCalendario } from './EscalaCalendario';
+import { AlertasSimples } from './AlertasSimples';
+import { resumoDaReorganizacao } from './AusenciasModal';
 import { GarantiaCobertura } from './GarantiaCobertura';
 import { EscalaConflitos, ListaDeConflitos } from './EscalaConflitos';
 import { EscalaCobertura } from './EscalaCobertura';
@@ -88,6 +90,7 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
 
   const { escala, resumoConflitos } = det;
   const arquivada = escala.status === 'ARQUIVADA';
+  const diasFechados = new Map((det.config.diasFechados ?? []).map((d) => [d.data, d.motivo]));
   const oficial = !escala.simulacao;
 
   async function executar(fn: () => Promise<DetalheEscala | void>, mensagemOk?: string) {
@@ -104,6 +107,14 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
     } finally {
       setOcupado(false);
     }
+  }
+
+  /** Fecha ou reabre a loja num dia: o servidor reorganiza as escalas em aberto e a tela recarrega esta. */
+  async function alterarLoja(fn: () => Promise<ResultadoAusencia>, data: string, fechando: boolean) {
+    const r = await fn();
+    await carregar();
+    onMudou();
+    setAviso(`Loja ${fechando ? 'fechada' : 'reaberta'} em ${fmtDataCompleta(data)}. ${resumoDaReorganizacao(r)}`);
   }
 
   async function tentarPublicar(confirmar: boolean) {
@@ -220,7 +231,7 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
       </div>
 
       {aviso && (
-        <p className={aviso.startsWith('Escala') ? 'es-ok' : 'es-erro'} role="status">
+        <p className={/^(Escala|Loja)/.test(aviso) ? 'es-ok' : 'es-erro'} role="status">
           {aviso}
         </p>
       )}
@@ -242,10 +253,20 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
         ))}
       </div>
 
-      <GarantiaCobertura cobertura={det.cobertura} />
+      <GarantiaCobertura cobertura={det.cobertura} ocultarFalta />
+      <AlertasSimples conflitos={det.conflitos} colaboradores={det.colaboradores} onVerTodos={() => setAba('conflitos')} />
 
-      {aba === 'calendario' && <EscalaCalendario inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} onEditar={arquivada ? undefined : (usuarioId, data) => setCelula({ usuarioId, data })} />}
-      {aba === 'mapa' && <EscalaGrade inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} conflitos={det.conflitos} onClicar={(usuarioId, data) => setCelula({ usuarioId, data })} />}
+      {aba === 'calendario' && <EscalaCalendario
+          inicio={escala.dataInicio}
+          fim={escala.dataFim}
+          colaboradores={det.colaboradores}
+          turnos={det.turnos}
+          onEditar={arquivada ? undefined : (usuarioId, data) => setCelula({ usuarioId, data })}
+          diasFechados={diasFechados}
+          onFecharDia={arquivada ? undefined : async (data, motivo) => alterarLoja(() => escalaService.fecharDia(data, motivo), data, true)}
+          onReabrirDia={arquivada ? undefined : async (data) => alterarLoja(() => escalaService.reabrirDia(data), data, false)}
+        />}
+      {aba === 'mapa' && <EscalaGrade inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} conflitos={det.conflitos} diasFechados={diasFechados} onClicar={(usuarioId, data) => setCelula({ usuarioId, data })} />}
       {aba === 'cobertura' && <EscalaCobertura cobertura={det.cobertura} />}
       {aba === 'conflitos' && <EscalaConflitos conflitos={det.conflitos} />}
       {aba === 'historico' && <HistoricoEVersoes id={id} versao={escala.versao} />}

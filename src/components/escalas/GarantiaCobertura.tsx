@@ -30,7 +30,7 @@ export function horasSemNinguem(cobertura: CoberturaDia[]): HorasSemNinguem[] {
 const TURNO_MEDIO_H = 7.33;
 
 /** Faixa no topo da escala: confirma que Balcão, Entregas e WhatsApp têm alguém em todo o horário, ou diz onde falta. */
-export function GarantiaCobertura({ cobertura }: { cobertura: CoberturaDia[] }) {
+export function GarantiaCobertura({ cobertura, ocultarFalta = false }: { cobertura: CoberturaDia[]; ocultarFalta?: boolean }) {
   const lista = horasSemNinguem(cobertura);
   const faltas = lista.filter((l) => l.horas > 0);
 
@@ -41,6 +41,8 @@ export function GarantiaCobertura({ cobertura }: { cobertura: CoberturaDia[] }) 
       </p>
     );
   }
+  // o painel de alertas já explica onde falta gente, com mais detalhe
+  if (ocultarFalta) return null;
   return (
     <div className="es-garantia falta" role="alert">
       <strong>⚠️ Há horários sem ninguém no setor</strong>

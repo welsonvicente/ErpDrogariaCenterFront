@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { ResumoColaborador, Turno } from '../../services/escalaService';
-import { DIAS_SEMANA, ROTULO_SETOR_CURTO } from '../../services/escalaService';
+import { DIAS_SEMANA, ROTULO_SETOR_CURTO, mensagemDeErroEscala } from '../../services/escalaService';
 import { datasDoPeriodo, fmtDataCompleta, fmtMinutos, hojeISO, minutosDoTurno, rotuloDia, segundaDaSemana, somarDias } from '../../utils/escalas';
+import { feriadoDe } from '../../utils/feriados';
 import { Modal } from './Modal';
 
 interface Props {
@@ -11,6 +12,11 @@ interface Props {
   turnos: Turno[];
   /** Quando informado, clicar no nome de alguém, no detalhe do dia, abre a edição daquela pessoa naquele dia. */
   onEditar?: (usuarioId: string, data: string) => void;
+  /** Dias em que a loja não abre (data → motivo). */
+  diasFechados?: Map<string, string | null>;
+  /** Quando informado, o detalhe do dia ganha o botão "Loja fechada neste dia". */
+  onFecharDia?: (data: string, motivo: string) => Promise<void>;
+  onReabrirDia?: (data: string) => Promise<void>;
 }
 
 /** Quem trabalha e quem folga em um dia, já ordenado (trabalho por horário de entrada, depois nome). */
@@ -33,8 +39,33 @@ export function pessoasDoDia(data: string, colaboradores: ResumoColaborador[], t
 }
 
 /** Calendário da escala: uma caixa por dia, com os nomes de quem trabalha (e o horário) e de quem folga. */
-export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar }: Props) {
+export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar, diasFechados, onFecharDia, onReabrirDia }: Props) {
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
+  const [fechando, setFechando] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erroDia, setErroDia] = useState('');
+  const fechado = (d: string) => !!diasFechados?.has(d);
+
+  const abrirDia = (d: string) => {
+    setDiaAberto(d);
+    setFechando(false);
+    // feriado nacional: já sugere o motivo (o gerente decide se fecha ou não)
+    setMotivo(feriadoDe(d) ? `Feriado: ${feriadoDe(d)!.nome}` : '');
+    setErroDia('');
+  };
+  async function alterarLoja(acao: () => Promise<void>) {
+    setSalvando(true);
+    setErroDia('');
+    try {
+      await acao();
+      setDiaAberto(null);
+    } catch (e) {
+      setErroDia(mensagemDeErroEscala(e, 'Não foi possível alterar o dia.'));
+    } finally {
+      setSalvando(false);
+    }
+  }
   const hoje = hojeISO();
 
   const semanas = useMemo(() => {
@@ -67,11 +98,21 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar 
                 const dentro = d >= inicio && d <= fim;
                 const { trabalham, folgam, ausentes } = pessoasDoDia(d, colaboradores, turnos);
                 return (
-                  <button key={d} type="button" disabled={!dentro} className={`es-cal-dia ${dentro ? '' : 'fora'} ${d === hoje ? 'hoje' : ''}`} onClick={() => setDiaAberto(d)} aria-label={`${rotuloDia(d)}: ${trabalham.length} trabalham, ${folgam.length} folgam`}>
+                  <button key={d} type="button" disabled={!dentro} className={`es-cal-dia ${dentro ? '' : 'fora'} ${d === hoje ? 'hoje' : ''} ${dentro && fechado(d) ? 'fechado' : ''}`} onClick={() => abrirDia(d)} aria-label={`${rotuloDia(d)}: ${trabalham.length} trabalham, ${folgam.length} folgam`}>
                     <span className="es-cal-num">
                       {d.slice(8)}
                       {d.slice(8) === '01' || d === inicio ? `/${d.slice(5, 7)}` : ''}
                     </span>
+                    {dentro && feriadoDe(d) && (
+                      <span className="es-cal-feriado" title={`Feriado nacional: ${feriadoDe(d)!.nome}. A loja abre com o horário de domingo.`}>
+                        🎉 {feriadoDe(d)!.nome} · horário de domingo
+                      </span>
+                    )}
+                    {dentro && fechado(d) && (
+                      <span className="es-cal-fechada" title={diasFechados?.get(d) ?? 'Loja fechada'}>
+                        🔒 Loja fechada{diasFechados?.get(d) ? `: ${diasFechados.get(d)}` : ''}
+                      </span>
+                    )}
                     {dentro && (
                       <>
                         <span className="es-cal-resumo">
@@ -123,6 +164,17 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar 
 
       {diaAberto && detalhe && (
         <Modal titulo={`${rotuloDia(diaAberto)} — ${fmtDataCompleta(diaAberto)}`} onFechar={() => setDiaAberto(null)} largo>
+          {feriadoDe(diaAberto) && !fechado(diaAberto) && (
+            <p className="es-dica" role="note">
+              🎉 <strong>Feriado nacional: {feriadoDe(diaAberto)!.nome}.</strong> A loja abre com o horário de domingo (todos que trabalham fazem o turno fixo de domingo, e a diferença de horas sai de outro dia da semana).
+            </p>
+          )}
+          {fechado(diaAberto) && (
+            <p className="es-garantia falta" role="status">
+              🔒 <strong>A loja está fechada neste dia</strong>
+              {diasFechados?.get(diaAberto) ? ` (${diasFechados.get(diaAberto)})` : ''}. Ninguém é escalado e nenhum setor exige gente.
+            </p>
+          )}
           <div>
             <strong>Trabalham ({detalhe.trabalham.length})</strong>
             {detalhe.trabalham.length === 0 ? (
@@ -159,6 +211,46 @@ export function EscalaCalendario({ inicio, fim, colaboradores, turnos, onEditar 
             <div>
               <strong>Ausentes ({detalhe.ausentes.length})</strong>
               <p className="es-dica">{detalhe.ausentes.map((p) => `${p.icone} ${p.nome}`).join(' · ')}</p>
+            </div>
+          )}
+          {onFecharDia && onReabrirDia && (
+            <div className="es-dia-loja">
+              {fechado(diaAberto) ? (
+                <button type="button" className="btn-ghost" disabled={salvando} onClick={() => alterarLoja(() => onReabrirDia(diaAberto))}>
+                  {salvando ? 'Reorganizando…' : '🔓 Reabrir a loja neste dia'}
+                </button>
+              ) : fechando ? (
+                <form
+                  className="es-painel"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void alterarLoja(() => onFecharDia(diaAberto, motivo));
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="es-motivo-fechado">Motivo (opcional)</label>
+                    <input id="es-motivo-fechado" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={120} placeholder="Ex.: Feriado, inventário, obra" autoFocus />
+                  </div>
+                  <p className="es-dica">Todos ficam de folga nesse dia, ele não exige gente em nenhum setor e a escala é reorganizada. A folga semanal de cada um continua valendo em outro dia.</p>
+                  <div className="es-linha">
+                    <button type="submit" className="btn-primary" disabled={salvando}>
+                      {salvando ? 'Reorganizando…' : 'Fechar a loja e reorganizar'}
+                    </button>
+                    <button type="button" className="btn-ghost" onClick={() => setFechando(false)} disabled={salvando}>
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button type="button" className="btn-ghost" onClick={() => setFechando(true)}>
+                  {feriadoDe(diaAberto) ? '🔒 Neste ano a loja não vai abrir neste feriado' : '🔒 A loja estará fechada neste dia'}
+                </button>
+              )}
+              {erroDia && (
+                <p className="es-erro" role="alert">
+                  {erroDia}
+                </p>
+              )}
             </div>
           )}
           <div className="es-modal-acoes">

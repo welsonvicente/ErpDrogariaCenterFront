@@ -40,9 +40,14 @@ export function EscalaModelos({ onMudou }: { onMudou: () => void }) {
   return (
     <div className="es-painel">
       <div className="es-titulo">
-        <p className="es-dica" style={{ maxWidth: 640 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 640 }}>
+        <p className="es-dica">
           Cada modelo é um horário de trabalho com o tempo de intervalo. “Dias” limita em quais dias da semana ele pode ser usado (vazio = todos). Na próxima geração o sistema passa a considerar as mudanças.
         </p>
+        <p className="es-dica">
+          <strong>Domingo:</strong> quando a loja abre em dois períodos (ex.: 08–12 e 15–20), todos que trabalham no domingo fazem o mesmo horário da loja, com o almoço no intervalo entre os períodos, qualquer que seja o horário da semana. Os modelos de domingo abaixo não são usados nesse caso. As horas a mais do domingo são descontadas dos outros dias da mesma semana.
+        </p>
+        </div>
         <button type="button" className="btn-primary" onClick={() => setEditando({ ...NOVO })}>
           Novo modelo
         </button>

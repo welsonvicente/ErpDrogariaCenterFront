@@ -56,6 +56,8 @@ export interface ConfigEscala {
   modeloPadrao?: ModeloEscala;
   cargaCincoDoisMin?: number;
   garantirCobertura?: boolean;
+  /** Dias em que a loja não abre (feriado, obra…). Mudam pelo botão do calendário, não pela tela de Regras. */
+  diasFechados?: Array<{ data: string; motivo: string | null }>;
 }
 
 export interface PerfilEscala {
@@ -142,6 +144,41 @@ export interface Conflito {
   setor?: Setor;
   deHora?: number;
   ateHora?: number;
+  /** Números por trás da mensagem (horas da semana, carga esperada, pessoas que faltam e exigidas). */
+  minutos?: number;
+  referenciaMin?: number;
+  falta?: number;
+  exigido?: number;
+}
+
+export type VeredictoCapacidade = 'FOLGADA' | 'JUSTA' | 'INSUFICIENTE';
+
+export interface CapacidadeSetor {
+  setor: Setor;
+  demandaMin: number;
+  capacidadeMin: number;
+  pessoas: number;
+  picoSimultaneo: number;
+  diasNecessarios: number;
+  diasDisponiveis: number;
+  veredicto: VeredictoCapacidade;
+  mensagem: string;
+}
+
+/** "A equipe dá conta?": o que a loja exige × o que a equipe entrega num período. */
+export interface CapacidadeEquipe {
+  inicio: string;
+  fim: string;
+  dias: number;
+  pessoas: number;
+  demandaMin: number;
+  capacidadeMin: number;
+  faltaMin: number;
+  pessoasQueFaltam: number;
+  veredicto: VeredictoCapacidade;
+  resumo: string;
+  setores: CapacidadeSetor[];
+  observacoes: string[];
 }
 
 export interface CoberturaHora {
@@ -185,6 +222,8 @@ export interface ResultadoAusencia {
   reorganizadas: Array<{ id: string; nome: string }>;
   /** Escalas já publicadas que a mudança atinge e que não foram mexidas. */
   publicadasAfetadas: Array<{ id: string; nome: string }>;
+  /** Publicadas em que só o dia de loja fechada foi ajustado (quem trabalhava passou para folga e foi avisado). */
+  publicadasAjustadas?: Array<{ id: string; nome: string; pessoas: number }>;
 }
 
 export interface DetalheEscala {
@@ -405,6 +444,9 @@ export const escalaService = {
     if (filtros.status) params.status = filtros.status;
     return (await api.get<Escala[]>('/escalas', { params })).data;
   },
+  async capacidade(inicio: string, fim: string, modelo?: ModeloEscala) {
+    return (await api.get<CapacidadeEquipe>('/escalas/capacidade', { params: { inicio, fim, ...(modelo ? { modelo } : {}) } })).data;
+  },
   async gerar(entrada: GerarEscalaEntrada) {
     return (await api.post<DetalheEscala>('/escalas/gerar', entrada)).data;
   },
@@ -419,6 +461,12 @@ export const escalaService = {
   },
   async registrarAusencia(entrada: { usuarioId: string; tipo: TipoAusencia; dataInicio: string; dataFim: string; observacao?: string | null }) {
     return (await api.post<ResultadoAusencia & { ausencia: Ausencia }>('/escalas/ausencias', entrada)).data;
+  },
+  async fecharDia(data: string, motivo?: string) {
+    return (await api.post<ResultadoAusencia>('/escalas/dias-fechados', { data, motivo: motivo?.trim() || null })).data;
+  },
+  async reabrirDia(data: string) {
+    return (await api.delete<ResultadoAusencia>(`/escalas/dias-fechados/${data}`)).data;
   },
   async removerAusencia(id: string) {
     return (await api.delete<ResultadoAusencia>(`/escalas/ausencias/${id}`)).data;
@@ -440,6 +488,9 @@ export const escalaService = {
   },
   async duplicar(id: string, entrada: { nome?: string; dataInicio: string; dataFim?: string; simulacao?: boolean }) {
     return (await api.post<DetalheEscala>(`/escalas/${id}/duplicar`, entrada)).data;
+  },
+  async renomear(id: string, nome: string) {
+    return (await api.patch<Escala>(`/escalas/${id}`, { nome })).data;
   },
   async excluir(id: string) {
     await api.delete(`/escalas/${id}`);

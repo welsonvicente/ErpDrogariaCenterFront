@@ -2,23 +2,31 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { ColaboradorEscala, ConfigEscala, Escala, ModeloEscala, StatusEscala, TipoPeriodo } from '../../services/escalaService';
 import { ROTULO_MODELO, ROTULO_STATUS, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
 import { avisosDoModelo, cargaDoModelo, fmtDataCompleta, hojeISO, segundaDaSemana, somarDias } from '../../utils/escalas';
+
+const diferencaEmDias = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+import { EscalaCapacidade } from './EscalaCapacidade';
 import { Modal } from './Modal';
 import { AvisosTrabalhistas, SeletorModelo } from './ModeloEscolha';
 
-const ROTULO_PERIODO: Record<TipoPeriodo, string> = { SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', PERSONALIZADO: 'Período personalizado' };
+const ROTULO_PERIODO: Record<TipoPeriodo, string> = { SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mês inteiro', PERSONALIZADO: 'Período personalizado' };
+const ROTULO_OPCAO: Record<TipoPeriodo, string> = { SEMANAL: 'Uma semana', QUINZENAL: 'Quinzena', MENSAL: 'Mês inteiro', PERSONALIZADO: 'Datas à escolha' };
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-/** Fim do período a partir do início e do tipo (semana = 7 dias, quinzena = 14, mês = até o último dia do mês do início + 1 mês). */
+/** Primeiro dia do mês de uma data (AAAA-MM-DD). */
+export const primeiroDiaDoMes = (d: string) => `${d.slice(0, 7)}-01`;
+/** Primeiro dia do mês seguinte. */
+export const primeiroDiaDoMesSeguinte = (d: string) => somarDias(ultimoDiaDoMes(d), 1);
+export function ultimoDiaDoMes(d: string): string {
+  const [a, m] = d.split('-').map(Number);
+  return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+}
+export const nomeDoMes = (d: string) => `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
+
+/** Fim do período a partir do início e do tipo (semana = 7 dias, quinzena = 14, mês inteiro = até o último dia do mês do início). */
 export function fimDoPeriodo(tipo: TipoPeriodo, inicio: string): string {
   if (tipo === 'SEMANAL') return somarDias(inicio, 6);
   if (tipo === 'QUINZENAL') return somarDias(inicio, 13);
-  if (tipo === 'MENSAL') {
-    const [a, m, d] = inicio.split('-').map(Number);
-    // mesmo dia do mês seguinte menos 1 dia; se não existir (31/jan), o último dia do mês seguinte
-    const prox = new Date(Date.UTC(a, m, 1));
-    const ultimo = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
-    prox.setUTCDate(Math.min(d, ultimo));
-    return somarDias(prox.toISOString().slice(0, 10), -1);
-  }
+  if (tipo === 'MENSAL') return ultimoDiaDoMes(inicio);
   return inicio;
 }
 
@@ -34,6 +42,9 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
   const [status, setStatus] = useState<StatusEscala | ''>('');
   const [erro, setErro] = useState('');
   const [nova, setNova] = useState<false | 'manual' | 'auto'>(false);
+  const [renomeando, setRenomeando] = useState<Escala | null>(null);
+  const [excluindo, setExcluindo] = useState<Escala | null>(null);
+  const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -44,7 +55,7 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
     return () => {
       vivo = false;
     };
-  }, [simulacao, status, versao]);
+  }, [simulacao, status, versao, recarga]);
 
   return (
     <div className="es-painel">
@@ -76,6 +87,8 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
         </div>
       </div>
 
+      {!simulacao && lista && <EscalaCapacidade inicio={inicioSugerido(lista)} fim={somarDias(inicioSugerido(lista), 6)} />}
+
       {erro && <p className="es-erro">{erro}</p>}
       {!lista && !erro && <p className="es-dica">Carregando…</p>}
       {lista && lista.length === 0 && <p className="es-dica">{simulacao ? 'Nenhuma simulação ainda. Crie uma para testar cenários sem mexer na escala oficial.' : 'Nenhuma escala ainda. Clique em “Nova escala” para o sistema gerar a primeira.'}</p>}
@@ -92,13 +105,40 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
               <div className="es-linha">
                 {e.simulacao ? <span className="es-selo simulacao">Simulação</span> : <span className={`es-selo ${e.status.toLowerCase()}`}>{ROTULO_STATUS[e.status]}</span>}
                 {e.publicadaComConflitos && <span className="es-selo grave">com conflitos</span>}
-                <button type="button" className="es-mini es-mini-principal" onClick={() => onAbrir(e.id)}>
-                  Abrir
+                <button type="button" className="es-mini es-mini-principal" onClick={() => onAbrir(e.id)} title={e.status === 'ARQUIVADA' ? 'Ver a escala' : 'Abrir a escala para ajustar turnos, folgas e dias'}>
+                  {e.status === 'ARQUIVADA' ? 'Abrir' : '✏️ Editar'}
+                </button>
+                <button type="button" className="es-mini" onClick={() => setRenomeando(e)} aria-label={`Renomear ${e.nome}`}>
+                  Renomear
+                </button>
+                <button type="button" className="es-mini es-mini-perigo" onClick={() => setExcluindo(e)} aria-label={`Excluir ${e.nome}`}>
+                  🗑️ Excluir
                 </button>
               </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {renomeando && (
+        <ModalRenomear
+          escala={renomeando}
+          onFechar={() => setRenomeando(null)}
+          onSalvo={() => {
+            setRenomeando(null);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      )}
+      {excluindo && (
+        <ModalExcluir
+          escala={excluindo}
+          onFechar={() => setExcluindo(null)}
+          onExcluida={() => {
+            setExcluindo(null);
+            setRecarga((n) => n + 1);
+          }}
+        />
       )}
 
       {nova && (
@@ -124,6 +164,97 @@ export function inicioSugerido(lista: Escala[] | null): string {
   if (fins.length === 0) return proximaSegunda;
   const depois = somarDias(fins.sort().at(-1)!, 1);
   return depois > hojeISO() ? depois : proximaSegunda;
+}
+
+function ModalRenomear({ escala, onFechar, onSalvo }: { escala: Escala; onFechar: () => void; onSalvo: () => void }) {
+  const [nome, setNome] = useState(escala.nome);
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setSalvando(true);
+    try {
+      await escalaService.renomear(escala.id, nome.trim());
+      onSalvo();
+    } catch (e2) {
+      setErro(mensagemDeErroEscala(e2));
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Renomear a escala" onFechar={onFechar}>
+      <form onSubmit={salvar} className="es-painel">
+        <div className="field">
+          <label htmlFor="re-nome">Nome da escala</label>
+          <input id="re-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} required autoFocus />
+        </div>
+        <p className="es-dica">Só o nome muda: os turnos, folgas e o período ficam como estão. Para mudar horários ou dias, use “Editar”.</p>
+        {erro && (
+          <p className="es-erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <div className="es-modal-acoes">
+          <button type="button" className="btn-ghost" onClick={onFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn-primary" disabled={salvando || nome.trim().length < 2}>
+            {salvando ? 'Salvando…' : 'Salvar nome'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ModalExcluir({ escala, onFechar, onExcluida }: { escala: Escala; onFechar: () => void; onExcluida: () => void }) {
+  const [erro, setErro] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const publicada = escala.status === 'PUBLICADA';
+
+  async function excluir() {
+    setErro('');
+    setExcluindo(true);
+    try {
+      // uma escala publicada precisa ser arquivada antes: os colaboradores deixam de vê-la
+      if (publicada) await escalaService.arquivar(escala.id);
+      await escalaService.excluir(escala.id);
+      onExcluida();
+    } catch (e) {
+      setErro(mensagemDeErroEscala(e));
+      setExcluindo(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Excluir esta escala?" onFechar={onFechar}>
+      <p style={{ margin: 0 }}>
+        “{escala.nome}” ({fmtDataCompleta(escala.dataInicio)} a {fmtDataCompleta(escala.dataFim)}) será apagada junto com o histórico dela. Isso não pode ser desfeito.
+      </p>
+      {publicada && (
+        <p className="es-garantia falta" role="alert">
+          <strong>Esta escala está publicada.</strong> Os colaboradores já a veem. Para excluir, ela é arquivada primeiro e deixa de aparecer para eles.
+        </p>
+      )}
+      {escala.status === 'APROVADA' && <p className="es-dica">Ela estava aprovada.</p>}
+      {erro && (
+        <p className="es-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      <div className="es-modal-acoes">
+        <button type="button" className="btn-ghost" onClick={onFechar}>
+          Cancelar
+        </button>
+        <button type="button" className="btn-primary" disabled={excluindo} onClick={excluir}>
+          {excluindo ? 'Excluindo…' : publicada ? 'Arquivar e excluir' : 'Excluir de vez'}
+        </button>
+      </div>
+    </Modal>
+  );
 }
 
 function ModalNova({ simulacao, automatico, inicioSugerido: sugerido, onFechar, onCriada }: { simulacao: boolean; automatico: boolean; inicioSugerido: string; onFechar: () => void; onCriada: (id: string) => void }) {
@@ -189,15 +320,16 @@ function ModalNova({ simulacao, automatico, inicioSugerido: sugerido, onFechar, 
       <form onSubmit={criar} className="es-painel">
         <p className="es-dica">{automatico ? 'Você só decide o período e o regime. As funções, setores, folgas e horários de cada colaborador vêm do cadastro da equipe; quem está de férias, afastado ou com atestado fica de fora. ' : ''}O sistema monta a escala sozinho com a equipe cadastrada, os mínimos por setor e as regras de jornada. Depois você confere, ajusta o que quiser e só então publica.</p>
         <div className="es-campos">
-          <div className="field">
-            <label htmlFor="ne-tipo">Período</label>
-            <select id="ne-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoPeriodo)}>
-              {(Object.keys(ROTULO_PERIODO) as TipoPeriodo[]).map((t) => (
-                <option key={t} value={t}>
-                  {ROTULO_PERIODO[t]}
-                </option>
+          <div className="field" role="radiogroup" aria-label="Período da escala">
+            <label>Período</label>
+            <div className="es-dias-sel">
+              {(Object.keys(ROTULO_OPCAO) as TipoPeriodo[]).map((t) => (
+                <label key={t} className={tipo === t ? 'ativo' : ''}>
+                  <input type="radio" name="ne-tipo" checked={tipo === t} onChange={() => setTipo(t)} />
+                  {ROTULO_OPCAO[t]}
+                </label>
               ))}
-            </select>
+            </div>
           </div>
           <div className="field">
             <label htmlFor="ne-ini">Começa em</label>
@@ -211,14 +343,27 @@ function ModalNova({ simulacao, automatico, inicioSugerido: sugerido, onFechar, 
           )}
         </div>
         <p className="es-dica">
-          Vai de {fmtDataCompleta(inicio)} a {fmtDataCompleta(fim)}. Máximo de 62 dias.
+          {tipo === 'MENSAL' ? `${nomeDoMes(inicio)}: ` : ''}vai de {fmtDataCompleta(inicio)} a {fmtDataCompleta(fim)} ({diferencaEmDias(inicio, fim)} dias). Máximo de 62 dias.
         </p>
+        {tipo === 'MENSAL' && (
+          <div className="es-linha">
+            {inicio !== primeiroDiaDoMes(inicio) && (
+              <button type="button" className="es-mini" onClick={() => setInicio(primeiroDiaDoMes(inicio))}>
+                Começar no dia 1º de {nomeDoMes(inicio)}
+              </button>
+            )}
+            <button type="button" className="es-mini" onClick={() => setInicio(primeiroDiaDoMesSeguinte(inicio))}>
+              Pular para {nomeDoMes(primeiroDiaDoMesSeguinte(inicio))}
+            </button>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="ne-nome">Nome (opcional)</label>
           <input id="ne-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} placeholder={simulacao ? 'Ex.: Teste com mais um entregador' : 'Ex.: Escala de dezembro'} />
         </div>
         <SeletorModelo id="ne-modelo" rotulo="Modelo de escala" valor={modelo} onChange={setModelo} opcaoVazia={`Como está no cadastro de cada colaborador${config?.modeloPadrao ? ` (padrão da loja: ${ROTULO_MODELO[config.modeloPadrao]})` : ''}`} />
         <AvisosTrabalhistas avisos={avisos} />
+        {!simulacao && <EscalaCapacidade inicio={inicio} fim={fim} modelo={modelo} />}
         {simulacao && pessoas.length > 0 && (
           <div className="field">
             <label>Quem entra na simulação</label>

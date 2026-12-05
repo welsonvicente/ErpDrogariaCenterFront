@@ -15,6 +15,7 @@ interface Props {
 /** Texto do que aconteceu com as escalas depois de registrar/remover um período. */
 export function resumoDaReorganizacao(r: ResultadoAusencia): string {
   const partes: string[] = [];
+  if (r.publicadasAjustadas && r.publicadasAjustadas.length > 0) partes.push(`Já publicada e ajustada só nesse dia (quem trabalhava passou para folga e foi avisado): ${r.publicadasAjustadas.map((e) => `${e.nome} (${e.pessoas} pessoa(s))`).join(', ')}.`);
   if (r.reorganizadas.length > 0) partes.push(`Escala reorganizada automaticamente: ${r.reorganizadas.map((e) => e.nome).join(', ')}.`);
   if (r.publicadasAfetadas.length > 0) partes.push(`Já publicada e não alterada: ${r.publicadasAfetadas.map((e) => e.nome).join(', ')}. Duplique e gere de novo para reorganizar.`);
   if (partes.length === 0) partes.push('Nenhuma escala existente cobre esse período; as próximas já nascem respeitando-o.');

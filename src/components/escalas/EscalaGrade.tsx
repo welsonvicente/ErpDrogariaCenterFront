@@ -18,6 +18,8 @@ interface Props {
   colaboradores: ResumoColaborador[];
   turnos: Turno[];
   conflitos: Conflito[];
+  /** Dias em que a loja não abre (data → motivo): a coluna ganha um cadeado. */
+  diasFechados?: Map<string, string | null>;
   onClicar: (usuarioId: string, data: string) => void;
 }
 
@@ -25,7 +27,7 @@ interface Props {
  * Mapa de presença e folgas: uma linha por pessoa, uma coluna por dia. Verde = trabalhando, vermelho = folga,
  * azul = cobrindo outra função/reforço, roxo = editado à mão ou vindo de troca, cinza = ausência, amarelo = intervalo.
  */
-export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onClicar }: Props) {
+export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, diasFechados, onClicar }: Props) {
   const [janela, setJanela] = useState<Janela>('semana');
   const [deslocamento, setDeslocamento] = useState(0);
   const [setor, setSetor] = useState<Setor | ''>('');
@@ -149,7 +151,8 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
             <tr>
               <th className="es-col-nome">Colaborador</th>
               {datas.map((d) => (
-                <th key={d} className={diaDaSemana(d) === 0 ? 'dom' : ''}>
+                <th key={d} className={`${diaDaSemana(d) === 0 ? 'dom' : ''} ${diasFechados?.has(d) ? 'fechado' : ''}`} title={diasFechados?.has(d) ? `Loja fechada${diasFechados.get(d) ? `: ${diasFechados.get(d)}` : ''}` : undefined}>
+                  {diasFechados?.has(d) ? '🔒 ' : ''}
                   {rotuloDia(d)}
                 </th>
               ))}
@@ -206,30 +209,40 @@ export function EscalaGrade({ inicio, fim, colaboradores, turnos, conflitos, onC
         </table>
       </div>
 
-      <div className="es-legenda">
-        <span>
-          <i style={{ background: '#dff0cf' }} /> Trabalhando
-        </span>
-        <span>
-          <i style={{ background: '#fbc9cc' }} /> Folga
-        </span>
-        <span>
-          <i style={{ background: '#ffe58a' }} /> Intervalo
-        </span>
-        <span>
-          <i style={{ background: '#cfe3ff' }} /> Cobrindo outra função
-        </span>
-        <span>
-          <i style={{ background: '#e6dbff' }} /> Troca ou edição manual
-        </span>
-        <span>
-          <i style={{ background: '#dcdfe4' }} /> Ausência
-        </span>
-        <span>
-          <i className="es-chip setor-balcao">Balcão</i> <i className="es-chip setor-whatsapp">WhatsApp</i> <i className="es-chip setor-entregas">Entregas</i> setor do dia
-        </span>
-        <span>⚠ conflito neste dia</span>
-        <span>Clique em um dia para ver os detalhes e alterar.</span>
+      <div className="es-legenda-grupos">
+        <div className="es-legenda" aria-label="Cores do mapa">
+          <b>Cores</b>
+          <span>
+            <i style={{ background: '#dff0cf' }} /> Trabalhando
+          </span>
+          <span>
+            <i style={{ background: '#fbc9cc' }} /> Folga
+          </span>
+          <span>
+            <i style={{ background: '#ffe58a' }} /> Intervalo
+          </span>
+          <span>
+            <i style={{ background: '#cfe3ff' }} /> Cobrindo outra função
+          </span>
+          <span>
+            <i style={{ background: '#e6dbff' }} /> Troca ou edição manual
+          </span>
+          <span>
+            <i style={{ background: '#dcdfe4' }} /> Ausência
+          </span>
+        </div>
+        <div className="es-legenda" aria-label="Setor do dia">
+          <b>Setor do dia</b>
+          <span className="es-chip setor-balcao">Balcão</span>
+          <span className="es-chip setor-whatsapp">WhatsApp</span>
+          <span className="es-chip setor-entregas">Entregas</span>
+        </div>
+        <div className="es-legenda" aria-label="Marcas">
+          <b>Marcas</b>
+          <span>⚠ conflito neste dia</span>
+          <span>🔒 loja fechada</span>
+        </div>
+        <p className="es-dica">Clique em um dia para ver os detalhes e alterar.</p>
       </div>
     </div>
   );
