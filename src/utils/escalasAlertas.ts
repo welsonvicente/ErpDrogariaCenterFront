@@ -130,6 +130,7 @@ function alertasDeHoras(conflitos: Conflito[], nomeDe: (id?: string) => string):
 /** Tipos agrupados pelo texto que o servidor já escreve; cada um vira um aviso com nome claro e dica. */
 const GENERICOS: Array<{ tipo: string; titulo: (n: number) => string; nivel: NivelAlerta; dica?: string }> = [
   { tipo: 'SUBSTITUTO_SEM_COBERTURA', titulo: (n) => `Entregas pode ficar sem entregador em ${plural(n, 'dia', 'dias')}`, nivel: 'atencao', dica: 'O substituto imediato está fora no mesmo dia de um entregador. Mude a folga de um dos dois.' },
+  { tipo: 'ALMOCO_SIMULTANEO', titulo: (n) => `Colaboradores no intervalo ao mesmo tempo em ${plural(n, 'dia', 'dias')}`, nivel: 'atencao', dica: 'Cada um deve almoçar em horário diferente para a farmácia não ficar sem gente. Abra o dia e mude o intervalo de um deles.' },
   { tipo: 'DIAS_CONSECUTIVOS', titulo: (n) => `${plural(n, 'pessoa passa', 'pessoas passam')} do limite de dias seguidos sem folga`, nivel: 'grave', dica: 'Coloque uma folga antes do limite.' },
   { tipo: 'DESCANSO_INSUFICIENTE', titulo: (n) => `${plural(n, 'caso', 'casos')} de descanso curto entre um dia e o outro`, nivel: 'grave', dica: 'Atrase a entrada do dia seguinte ou antecipe a saída.' },
   { tipo: 'INTERVALO_INSUFICIENTE', titulo: (n) => `${plural(n, 'turno', 'turnos')} com intervalo menor que o mínimo`, nivel: 'grave', dica: 'Aumente o intervalo desse turno.' },

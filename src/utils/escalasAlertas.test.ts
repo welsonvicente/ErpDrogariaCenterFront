@@ -77,6 +77,21 @@ describe('construirAlertas', () => {
     expect(construirAlertas([{ tipo: 'EDICAO_MANUAL', gravidade: 'INFO', mensagem: 'z' }], gente)).toEqual([]);
   });
 
+  it('avisa em linguagem simples quando dois colaboradores almoçam ao mesmo tempo', () => {
+    const alertas = construirAlertas(
+      [
+        { tipo: 'ALMOCO_SIMULTANEO', gravidade: 'AVISO', data: '2026-12-07', mensagem: '07/12: intervalos ao mesmo tempo: Maria e João (11:30 às 12:00).' },
+        { tipo: 'ALMOCO_SIMULTANEO', gravidade: 'AVISO', data: '2026-12-08', mensagem: '08/12: intervalos ao mesmo tempo: Maria e João (12:00 às 12:30).' },
+      ],
+      gente,
+    );
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0].titulo).toBe('Colaboradores no intervalo ao mesmo tempo em 2 dias');
+    expect(alertas[0].nivel).toBe('atencao');
+    expect(alertas[0].dica).toMatch(/horário diferente/);
+    expect(alertas[0].dias).toEqual(['2026-12-07', '2026-12-08']);
+  });
+
   it('listaDeDias abrevia a lista e remove repetidos', () => {
     expect(listaDeDias(['2026-12-07', '2026-12-07', '2026-12-08'])).toBe('Seg 07/12, Ter 08/12');
     expect(listaDeDias(['2026-12-07', '2026-12-08', '2026-12-09'], 2)).toBe('Seg 07/12, Ter 08/12 e mais 1');
