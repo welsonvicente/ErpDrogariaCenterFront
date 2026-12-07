@@ -155,7 +155,16 @@ export function reconciliationSaleKey(sale) {
 
 export function reconciliationReceiptKey(receipt) {
   if (!receipt) return ''
-  return ['receipt', receipt.fonte ?? '', receipt.data, receipt.hora, Number(receipt.valor ?? 0).toFixed(2), receipt.tipo ?? '', receipt.bandeira ?? '', receipt.raw ?? ''].join('|')
+  return ['receipt', receipt.fonte ?? '', receipt.data, receipt.hora, Number(receipt.valor ?? 0).toFixed(2), receipt.tipo ?? '', receipt.bandeira ?? '', receipt.raw ?? '', ...(receipt.pixId ? [receipt.pixId] : [])].join('|')
+}
+
+/**
+ * O recebimento PaggPix pode ser compatível com o canal da venda (Balcão/Delivery) de duas formas: o relatório
+ * informa o canal e ele coincide, ou o recebimento veio da API do PaggPix, que NÃO informa canal nem operador
+ * (`semCanal`). Nesse caso o canal não pode excluir o recebimento do pareamento; vale valor, dia e horário.
+ */
+export function canalCompativel(recebimento, tipoEsperado) {
+  return Boolean(recebimento?.semCanal) || recebimento?.tipo === tipoEsperado
 }
 
 function parseDataHora(dataStr, horaStr) {
@@ -683,6 +692,30 @@ export async function parsePagPixSpreadsheet(file) {
   return rows
 }
 
+/** Recebimentos que o servidor trouxe da API do PaggPix (já pagos, com data/hora de Brasília) no formato do relatório. */
+export function parsePaggpixApi(recebimentos) {
+  return (recebimentos ?? [])
+    .map((item) => {
+      const valor = Number(item.valor)
+      const data = DATE_RE.exec(String(item.data ?? ''))?.[1] ?? ''
+      const hora = TIME_RE.exec(String(item.hora ?? ''))?.[1] ?? String(item.hora ?? '')
+      return {
+        data,
+        hora,
+        operador: null,
+        operadorOriginal: '',
+        tipo: '',
+        semCanal: true,
+        status: 'PAGO',
+        valor,
+        pixId: String(item.pixId ?? ''),
+        raw: `${data}, ${hora} PIX PaggPix (API) R$ ${Number.isFinite(valor) ? valor.toFixed(2) : item.valor}${item.pixId ? ` ${item.pixId}` : ''}`,
+      }
+    })
+    .filter((row) => row.data && Number.isFinite(row.valor))
+    .sort((a, b) => a.data.split('/').reverse().join('').localeCompare(b.data.split('/').reverse().join('')) || a.hora.localeCompare(b.hora))
+}
+
 export function parseCieloLines(lines) {
   return lines.flatMap((raw) => {
     const line = raw.trim()
@@ -968,12 +1001,12 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
       const expectedType = sale.tele === 'Sim' ? 'Delivery' : 'Balcao'
       const available = pagpixPool.filter((item) => !item.used && !blockedReceipts.has(reconciliationReceiptKey(item)) && sameDay(item.dt, sale.dt))
       const stone = available.filter((item) => item.fonte === 'Stone')
-      const sameChannel = available.filter((item) => item.fonte !== 'Stone' && item.tipo === expectedType)
+      const sameChannel = available.filter((item) => item.fonte !== 'Stone' && canalCompativel(item, expectedType))
       // Algumas vendas são marcadas como Tele/Delivery na Trier, mas o QR Code
       // fica registrado como Balcão no PaggPix (ou o inverso). Nesse caso,
       // somente permita atravessar o canal quando o vendedor também coincidir.
       const sameSellerOtherChannel = sale.operador
-        ? available.filter((item) => item.fonte !== 'Stone' && item.tipo !== expectedType && item.operador && String(item.operador) === String(sale.operador))
+        ? available.filter((item) => item.fonte !== 'Stone' && !canalCompativel(item, expectedType) && item.operador && String(item.operador) === String(sale.operador))
         : []
       const cieloPix = cieloPool.filter((item) => item.forma === 'PIX' && !item.used && !item.reservedClosing && !blockedReceipts.has(reconciliationReceiptKey(item)) && sameDay(item.dt, sale.dt))
       return { pool: [...sameChannel, ...sameSellerOtherChannel, ...stone, ...cieloPix], fonte: 'PaggPix, Stone ou Cielo', expectedType }
@@ -985,7 +1018,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
   const buildMatchedResult = (sale, recebimento, fonte, expectedType) => {
     recebimento.used = true
     const diff = +(sale.valor - recebimento.valor).toFixed(2)
-    const channelMismatch = fonte === 'PaggPix' && recebimento.tipo !== expectedType
+    const channelMismatch = fonte === 'PaggPix' && !canalCompativel(recebimento, expectedType)
     // A segunda passada do pareamento ignora o horário (para não deixar sobrar um recebimento que "cabe"). Quando o par
     // fica fora da janela configurada, o resultado precisa dizer isso — senão aparece como conciliação normal.
     const minutesApart = !recebimento.semHorario && Number.isFinite(recebimento.min) && Number.isFinite(sale.min) ? Math.abs(recebimento.min - sale.min) : 0
@@ -1093,7 +1126,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
         const receiptSource = receipt.fonte || fonte
         if (receiptSource === 'PaggPix') {
           const sameSeller = sale.operador && receipt.operador && String(receipt.operador) === String(sale.operador)
-          const sameChannel = receipt.tipo === expectedType
+          const sameChannel = canalCompativel(receipt, expectedType)
           channelPriority = sameSeller && sameChannel ? 0 : sameSeller ? 1 : sameChannel ? 2 : 3
         }
         candidates.push({
@@ -1355,7 +1388,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
       if (sale.forma !== 'PIX') return false
       if (receipt.fonte === 'Cielo') return receipt.forma === 'PIX'
       if (receipt.fonte !== 'PaggPix') return false
-      const sameChannel = receipt.tipo === expectedType
+      const sameChannel = canalCompativel(receipt, expectedType)
       const sameSeller = sale.operador && receipt.operador && String(sale.operador) === String(receipt.operador)
       return sameChannel || sameSeller
     })
@@ -1406,7 +1439,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
       minutos: melhor.minutos,
       canalTrier: tipoEsperado,
       canalRecebimento: receipt.tipo || null,
-      mesmoCanal: receipt.tipo === tipoEsperado,
+      mesmoCanal: canalCompativel(receipt, tipoEsperado),
       mesmoVendedor,
       vendedorRecebimento: receipt.operadorOriginal || receipt.operador || null,
       disputada: false,
@@ -1434,7 +1467,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
       if (receipt.fonte === 'PaggPix') {
         if (row.sale.forma !== 'PIX') return false
         const expectedType = row.sale.tele === 'Sim' ? 'Delivery' : 'Balcao'
-        const sameChannel = receipt.tipo === expectedType
+        const sameChannel = canalCompativel(receipt, expectedType)
         const sameSeller = row.sale.operador && receipt.operador && String(row.sale.operador) === String(receipt.operador)
         return sameChannel || sameSeller
       }

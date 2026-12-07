@@ -159,6 +159,37 @@ export async function buscarVendasTrierApi(de, ate) {
   return corpo
 }
 
+/** Lê o corpo de uma resposta do servidor; erro vira mensagem em português (401 = sessão do PharmaMind expirada). */
+async function corpoOuErro(resposta) {
+  if (resposta.status === 401) throw new Error('Sua sessão do PharmaMind expirou. Entre de novo e repita a operação.')
+  const corpo = resposta.status === 204 ? {} : await resposta.json().catch(() => ({}))
+  if (!resposta.ok) throw new Error(corpo.message || corpo.error || `O servidor respondeu ${resposta.status}.`)
+  return corpo
+}
+
+async function chamarPaggpix(caminho, opcoes) {
+  if (!credenciais()) throw new Error('Entre no PharmaMind como gerente para usar a integração com o PaggPix.')
+  let resposta
+  try { resposta = await chamar(`/paggpix${caminho}`, opcoes) }
+  catch { throw new Error('Sem conexão com o servidor do PharmaMind.') }
+  return corpoOuErro(resposta)
+}
+
+const jsonPaggpix = (corpo) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+
+/** { configurada, clientIdFinal } — o servidor nunca devolve o segredo. */
+export const obterPaggpixApi = () => chamarPaggpix('')
+export const salvarPaggpixApi = (clientId, clientSecret) => chamarPaggpix('', { method: 'PUT', ...jsonPaggpix({ clientId, clientSecret }) })
+export const removerPaggpixApi = () => chamarPaggpix('', { method: 'DELETE' })
+/** Sem argumentos testa o que está salvo; com argumentos, testa antes de salvar. */
+export const testarPaggpixApi = (clientId, clientSecret) => chamarPaggpix('/testar', { method: 'POST', ...jsonPaggpix({ clientId, clientSecret }) })
+
+/**
+ * Recebimentos PIX pagos no PaggPix (API) dos dias `de`..`ate` (aaaa-mm-dd, no máximo 14 dias), no lugar de importar o
+ * relatório. A API não informa balcão/delivery nem operador.
+ */
+export const buscarRecebimentosPaggpixApi = (de, ate) => chamarPaggpix(`/recebimentos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`)
+
 /** Manda o arquivo original (PDF/XLS/XLSX) para o banco. Devolve os dados guardados, ou null se não deu. */
 export async function uploadOriginalFile(chave, arquivo) {
   if (!credenciais()) return null

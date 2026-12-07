@@ -113,3 +113,38 @@ test('limpar: com login, apaga sessão e arquivos no banco; se o banco recusar, 
   respostas = [{ status: 500, corpo: {} }, { status: 204, corpo: null }]
   await assert.rejects(() => clearReconciliationSession(), /limpar o histórico no banco/)
 })
+
+test('PaggPix: credenciais e recebimentos passam pelo servidor, com o token e sem vazar segredo nos erros', async () => {
+  const { obterPaggpixApi, salvarPaggpixApi, testarPaggpixApi, removerPaggpixApi, buscarRecebimentosPaggpixApi } = await import('./armazenamento.js')
+  entrarNoPharmaMind()
+  reiniciar()
+  respostas = [
+    { status: 200, corpo: { configurada: false, clientIdFinal: null } },
+    { status: 200, corpo: { ok: true, mensagem: 'ok' } },
+    { status: 200, corpo: { configurada: true, clientIdFinal: 'ABCD' } },
+    { status: 200, corpo: { total: 1, recebimentos: [{ pixId: 'a' }] } },
+    { status: 502, corpo: { message: 'O PaggPix recusou as credenciais.' } },
+    { status: 401, corpo: {} },
+    { status: 204, corpo: {} },
+  ]
+  assert.equal((await obterPaggpixApi()).configurada, false)
+  assert.equal((await testarPaggpixApi('id', 'segredo')).ok, true)
+  assert.equal((await salvarPaggpixApi('id', 'segredo')).clientIdFinal, 'ABCD')
+  assert.equal((await buscarRecebimentosPaggpixApi('2026-12-06', '2026-12-06')).total, 1)
+  await assert.rejects(() => buscarRecebimentosPaggpixApi('2026-12-06', '2026-12-06'), /recusou as credenciais/)
+  await assert.rejects(() => obterPaggpixApi(), /sessão do PharmaMind expirou/)
+  await removerPaggpixApi()
+  assert.deepEqual(chamadas.map((c) => [c.method ?? 'GET', c.url.replace('http://api.teste/api', '')]), [
+    ['GET', '/conciliador/paggpix'],
+    ['POST', '/conciliador/paggpix/testar'],
+    ['PUT', '/conciliador/paggpix'],
+    ['GET', '/conciliador/paggpix/recebimentos?de=2026-12-06&ate=2026-12-06'],
+    ['GET', '/conciliador/paggpix/recebimentos?de=2026-12-06&ate=2026-12-06'],
+    ['GET', '/conciliador/paggpix'],
+    ['DELETE', '/conciliador/paggpix'],
+  ])
+  assert.equal(chamadas[0].headers.Authorization, 'Bearer tok-123')
+  assert.deepEqual(JSON.parse(chamadas[2].body), { clientId: 'id', clientSecret: 'segredo' })
+  sairDoPharmaMind()
+  await assert.rejects(() => obterPaggpixApi(), /Entre no PharmaMind/)
+})

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, saveReconciliationSession, temServidor, uploadOriginalFile } from './armazenamento.js'
+import { buscarRecebimentosPaggpixApi, buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, obterPaggpixApi, removerPaggpixApi, saveReconciliationSession, salvarPaggpixApi, temServidor, testarPaggpixApi, uploadOriginalFile } from './armazenamento.js'
 import {
-  diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines,
+  diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines, parsePaggpixApi,
   parsePagPixSpreadsheet, parseStoneLines, parseTrierApi, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
 } from './reconciliation.js'
 
@@ -212,8 +212,95 @@ function TrierApiBox({ onFetch, busy, progress }) {
   </div>
 }
 
-function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownloadOriginal, pixSourceType = 'paggpix', onPixSourceTypeChange, onFetchTrierApi, trierApiBusy, trierApiProgress }) {
+/** Barra no topo dos cartões: um período e um botão que busca o Trier e o PaggPix de uma vez. */
+function BuscaIntegracoesBar({ onFetch, busy, progress }) {
+  const hoje = new Date()
+  const ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1)
+  const [de, setDe] = useState(isoDate(ontem))
+  const [ate, setAte] = useState(isoDate(ontem))
+  const invalido = !de || !ate || de > ate
+  return <div className="integracoes-bar">
+    <div className="integracoes-bar-texto"><b>Buscar nas integrações</b><small>Vendas do Trier + PIX do PaggPix do mesmo período, num clique</small></div>
+    <label>De<input type="date" value={de} max={isoDate(hoje)} onChange={(event) => setDe(event.target.value)} disabled={busy} /></label>
+    <label>Até<input type="date" value={ate} max={isoDate(hoje)} onChange={(event) => setAte(event.target.value)} disabled={busy} /></label>
+    <button type="button" className="swap-button" disabled={busy || invalido} onClick={() => onFetch(de, ate)}>{busy ? 'Buscando…' : 'Buscar Trier + PaggPix'}</button>
+    {busy && progress && <small className="hint integracoes-bar-progresso">{progress}</small>}
+  </div>
+}
+
+/**
+ * "Ou busque direto do PaggPix": credenciais da API (guardadas cifradas no servidor, nunca voltam para a tela) e período.
+ * A API não informa balcão/delivery nem operador; por isso o pareamento usa valor, dia e horário.
+ */
+function PaggpixApiBox({ onFetch, busy, progress }) {
+  const hoje = new Date()
+  const ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1)
+  const [de, setDe] = useState(isoDate(ontem))
+  const [ate, setAte] = useState(isoDate(ontem))
+  const [config, setConfig] = useState(null)
+  const [editando, setEditando] = useState(false)
+  const [clientId, setClientId] = useState('')
+  const [clientSecret, setClientSecret] = useState('')
+  const [mensagem, setMensagem] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    obterPaggpixApi().then((atual) => { if (vivo) setConfig(atual) }).catch(() => { if (vivo) setConfig({ configurada: false, indisponivel: true }) })
+    return () => { vivo = false }
+  }, [])
+  if (!config) return <div className="trier-api-box"><small className="hint">Verificando a conexão com o PaggPix…</small></div>
+  if (config.indisponivel) return null
+  const invalido = !de || !ate || de > ate
+  const mostrarFormulario = !config.configurada || editando
+
+  async function salvar() {
+    setOcupado(true)
+    setMensagem(null)
+    try {
+      const id = clientId.trim() || undefined
+      const segredo = clientSecret.trim() || undefined
+      const teste = await testarPaggpixApi(id, segredo)
+      if (!teste.ok) { setMensagem({ tipo: 'erro', texto: teste.mensagem }); return }
+      setConfig(await salvarPaggpixApi(id, segredo))
+      setClientId('')
+      setClientSecret('')
+      setEditando(false)
+      setMensagem({ tipo: 'ok', texto: 'Conectado ao PaggPix. As credenciais ficaram guardadas, cifradas, no servidor.' })
+    } catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+    finally { setOcupado(false) }
+  }
+
+  async function desconectar() {
+    if (!window.confirm('Remover as credenciais do PaggPix deste servidor? Será preciso informá-las de novo para buscar pela API.')) return
+    setOcupado(true)
+    try { await removerPaggpixApi(); setConfig({ configurada: false, clientIdFinal: null }); setMensagem(null); setEditando(false) }
+    catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+    finally { setOcupado(false) }
+  }
+
+  return <div className="trier-api-box">
+    <small className="hint"><b>Ou busque direto do PaggPix</b> — sem importar o relatório de recebimentos</small>
+    {mostrarFormulario ? <div className="trier-api-fields">
+      <label>Client ID<input type="text" autoComplete="off" spellCheck="false" value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder={config.configurada ? `mantém o atual (final ${config.clientIdFinal})` : ''} disabled={ocupado} /></label>
+      <label>Client Secret<input type="password" autoComplete="new-password" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} disabled={ocupado} /></label>
+      <button type="button" className="swap-button" disabled={ocupado || (!config.configurada && (!clientId.trim() || !clientSecret.trim())) || (config.configurada && !clientId.trim() && !clientSecret.trim())} onClick={salvar}>{ocupado ? 'Conectando…' : 'Testar e salvar'}</button>
+      {config.configurada && <button type="button" className="review-button" disabled={ocupado} onClick={() => { setEditando(false); setClientId(''); setClientSecret(''); setMensagem(null) }}>Cancelar</button>}
+    </div> : <>
+      <div className="trier-api-fields">
+        <label>De<input type="date" value={de} max={isoDate(hoje)} onChange={(event) => setDe(event.target.value)} disabled={busy} /></label>
+        <label>Até<input type="date" value={ate} max={isoDate(hoje)} onChange={(event) => setAte(event.target.value)} disabled={busy} /></label>
+        <button type="button" className="swap-button" disabled={busy || invalido} onClick={() => onFetch(de, ate)}>{busy ? 'Buscando…' : 'Buscar do PaggPix'}</button>
+      </div>
+      <small className="hint">Conectado (Client ID terminado em {config.clientIdFinal}) · <button type="button" className="link-button" onClick={() => { setEditando(true); setMensagem(null) }} disabled={busy}>trocar credenciais</button> · <button type="button" className="link-button" onClick={desconectar} disabled={busy || ocupado}>remover</button></small>
+    </>}
+    {busy && progress && <small className="hint">{progress}</small>}
+    {mensagem && <small className={mensagem.tipo === 'erro' ? 'error-box' : 'hint'} role={mensagem.tipo === 'erro' ? 'alert' : 'status'}>{mensagem.texto}</small>}
+  </div>
+}
+
+function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownloadOriginal, pixSourceType = 'paggpix', onPixSourceTypeChange, onFetchTrierApi, trierApiBusy, trierApiProgress, onFetchPaggpixApi, paggpixApiBusy, paggpixApiProgress }) {
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [detalhesAbertos, setDetalhesAbertos] = useState(false)
   const input = useRef(null)
   const isPagPix = sourceKey === 'pagpix'
   const isTrier = sourceKey === 'trier'
@@ -228,20 +315,23 @@ function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownl
   return <article className="upload-card">
     <div className={`upload-accent ${source.color}`} />
     <div className="upload-card-body">
-      <div className="upload-meta"><span className="upload-step">{source.step}</span><span className={file ? 'upload-state loaded' : 'upload-state'}>{file ? 'Carregado' : source.badge}</span></div>
-      <h2>{title}</h2>
+      <div className="upload-meta"><span className="upload-step">{source.step}</span><h2 title={title}>{title}</h2><span className={file ? 'upload-state loaded' : 'upload-state'}>{file ? 'Carregado' : source.badge}</span></div>
+      <input ref={input} className="hidden" type="file" accept={acceptedFiles} onChange={(event) => onFile(event.target.files?.[0])} />
+      {!file ? <button className="dropzone" onClick={() => input.current?.click()}><span className="dropzone-icon">＋</span><span>{uploadLabel}</span><small>Toque para selecionar o arquivo</small></button> : <div className="loaded-file">
+        <span className="loaded-file-icon">✓</span><b className="truncate">{file.fileName}</b><span className="loaded-file-summary"><small>{file.rows.length} linhas</small><strong>{formatMoney(importedReportTotal(sourceKey, file))}</strong></span>
+      </div>}
+      <button type="button" className="card-details-toggle" aria-expanded={detalhesAbertos} onClick={() => setDetalhesAbertos((aberto) => !aberto)}>{detalhesAbertos ? 'Ocultar detalhes ▴' : 'Mostrar detalhes ▾'}</button>
+      <div className="card-details" hidden={!detalhesAbertos}>
       <p className="hint">{isPagPix ? isStone ? 'Entradas PIX creditadas na conta Stone — PDF' : 'Recebimentos PIX com horário, canal e operador — XLSX (recomendado) ou PDF' : isTrier ? `${source.hint} — planilha XLS/XLSX (recomendado) ou PDF` : isCielo ? `${source.hint} — CSV ou XLSX (recomendado) ou PDF` : source.hint}</p>
       {isPagPix && <div className="pix-source-switch" role="group" aria-label="Fonte dos recebimentos PIX"><button type="button" className={!isStone ? 'active' : ''} aria-pressed={!isStone} onClick={() => onPixSourceTypeChange?.('paggpix')}>PaggPix</button><button type="button" className={isStone ? 'active' : ''} aria-pressed={isStone} onClick={() => onPixSourceTypeChange?.('stone')}>Banco Stone</button></div>}
-      <input ref={input} className="hidden" type="file" accept={acceptedFiles} onChange={(event) => onFile(event.target.files?.[0])} />
-      {!file ? <button className="dropzone" onClick={() => input.current?.click()}><span className="dropzone-icon">＋</span><span>{uploadLabel}</span><small>Toque para selecionar o arquivo</small></button> : <>
-        <div className="loaded-file">
-          <span className="loaded-file-icon">✓</span><b className="truncate">{file.fileName}</b><span className="loaded-file-summary"><small>{file.rows.length} linhas</small><strong>{formatMoney(importedReportTotal(sourceKey, file))}</strong></span>
-        </div>
+      {file && <>
         <div className="file-actions"><button className="swap-button" onClick={() => input.current?.click()}>Trocar arquivo</button><button className="review-button" onClick={() => setReviewOpen(!reviewOpen)}>{reviewOpen ? 'Ocultar linhas' : 'Revisar extração'}</button>{original && <button className="review-button" onClick={() => onDownloadOriginal?.(sourceKey)} title={`Baixar o arquivo original: ${original.nome}`}>⬇ Original</button>}<button className="delete-file-button" onClick={() => onDelete?.(sourceKey)}>Apagar</button></div>
         {original && <small className="hint">✓ Arquivo original guardado no banco{original.tamanho ? ` · ${(original.tamanho / 1024 / 1024).toFixed(original.tamanho > 1024 * 1024 ? 1 : 2)} MB` : ''}</small>}
         {reviewOpen && <div className="review-box">{file.lines.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}</div>}
       </>}
       {isTrier && onFetchTrierApi && <TrierApiBox onFetch={onFetchTrierApi} busy={trierApiBusy} progress={trierApiProgress} />}
+      {isPagPix && !isStone && onFetchPaggpixApi && <PaggpixApiBox onFetch={onFetchPaggpixApi} busy={paggpixApiBusy} progress={paggpixApiProgress} />}
+      </div>
     </div>
   </article>
 }
@@ -278,6 +368,7 @@ function trierChannel(row) {
 function receiptChannel(row) {
   if (row.fonte === 'Stone' && row.recebimento) return 'Não informado no extrato Stone'
   if (row.fonte !== 'PaggPix' || !row.recebimento) return '—'
+  if (row.recebimento.semCanal) return 'Não informado pela API'
   return row.canalRecebimento || row.recebimento.tipo || 'Não informado'
 }
 
@@ -288,7 +379,7 @@ function channelComparison(row) {
   if (row.fonte !== 'PaggPix') return `${receiptSourceLabel(row.fonte, row.recebimento)}${row.fonte === 'Stone' ? ' · sem horário no extrato' : timingText}`
   const trier = trierChannel(row)
   const receipt = receiptChannel(row)
-  return row.canalDivergente || trier !== receipt
+  return !row.recebimento.semCanal && (row.canalDivergente || trier !== receipt)
     ? `Divergente · Trier ${trier} → PaggPix ${receipt}${timingText}`
     : `Compatível · ${trier}${timingText}`
 }
@@ -308,7 +399,7 @@ function textoSugestaoOutroCanal(sugestao) {
 function ChannelComparison({ row }) {
   if (!row.recebimento) return row.sugestaoOutroCanal ? <span className="outro-canal-hint" title={textoSugestaoOutroCanal(row.sugestaoOutroCanal)}>Sugestão: PaggPix {formatMoney(row.sugestaoOutroCanal.receipt.valor)} às {row.sugestaoOutroCanal.receipt.hora} · {rotuloCanal(row.sugestaoOutroCanal.canalRecebimento)}</span> : <span>—</span>
   const timing = receiptTimeDifference(row)
-  const divergent = row.fonte === 'PaggPix' && (row.canalDivergente || trierChannel(row) !== receiptChannel(row))
+  const divergent = row.fonte === 'PaggPix' && !row.recebimento.semCanal && (row.canalDivergente || trierChannel(row) !== receiptChannel(row))
   const valorDivergente = row.status === 'DIVERGENCIA' && !row.arredondamento
   const status = valorDivergente ? 'Valor divergente' : row.arredondamento ? `Arredondamento (${formatMoney(Math.abs(row.diff))})` : divergent ? 'Canal divergente' : 'Recebimento conciliado'
   const channel = row.fonte === 'PaggPix'
@@ -1071,6 +1162,8 @@ export default function App() {
   const [historyMessage, setHistoryMessage] = useState('')
   const [trierApiBusy, setTrierApiBusy] = useState(false)
   const [trierApiProgress, setTrierApiProgress] = useState('')
+  const [paggpixApiBusy, setPaggpixApiBusy] = useState(false)
+  const [paggpixApiProgress, setPaggpixApiProgress] = useState('')
   const [historySavedBy, setHistorySavedBy] = useState('')
   const [storageMode, setStorageMode] = useState(modoDeArmazenamento())
   const [originals, setOriginals] = useState({})
@@ -1419,11 +1512,13 @@ export default function App() {
   }
 
   /** Busca as vendas direto da API do Trier (em blocos de 7 dias) e as coloca no lugar do relatório de vendas. */
-  async function fetchTrierApi(de, ate) {
+  async function fetchTrierApi(de, ate, { agrupado = false } = {}) {
+    // Devolve a mensagem de erro (ou null). Na busca agrupada quem chamou junta as mensagens e já confirmou a troca.
+    const falha = (mensagem) => { if (!agrupado) setError(mensagem); return mensagem }
     const blocos = diasEmBlocos(de, ate, 7)
-    if (!blocos) { setError('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).'); return }
-    if (files.trier && !window.confirm('Buscar do Trier substituirá o relatório de vendas atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return
-    setError('')
+    if (!blocos) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
+    if (!agrupado && files.trier && !window.confirm('Buscar do Trier substituirá o relatório de vendas atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return null
+    if (!agrupado) setError('')
     setTrierApiBusy(true)
     try {
       const vendas = []
@@ -1432,7 +1527,7 @@ export default function App() {
         vendas.push(...(await buscarVendasTrierApi(blocos[indice].de, blocos[indice].ate)).vendas)
       }
       const rows = parseTrierApi(vendas)
-      if (!rows.length) { setError('O Trier não devolveu nenhuma venda nesse período.'); return }
+      if (!rows.length) return falha('O Trier não devolveu nenhuma venda nesse período.')
       const nome = `Trier (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
       setFiles((previous) => ({ ...previous, trier: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
       setOutput(null)
@@ -1446,8 +1541,52 @@ export default function App() {
       deleteOriginalFile('trier')
       setOriginals((current) => { const next = { ...current }; delete next.trier; return next })
       setHistoryMessage(`${rows.length} vendas lidas direto do Trier (${rows.filter((row) => !row.isDev && (row.paymentBreakdown ?? []).some((payment) => ['PIX', 'CARTAO'].includes(payment.forma))).length} com PIX ou cartão).`)
-    } catch (exception) { setError(exception.message || 'Não consegui buscar as vendas no Trier.') }
+      return null
+    } catch (exception) { return falha(exception.message || 'Não consegui buscar as vendas no Trier.') }
     finally { setTrierApiBusy(false); setTrierApiProgress('') }
+  }
+
+  /** Busca os recebimentos PIX direto da API do PaggPix e os coloca no lugar do relatório de recebimentos. */
+  async function fetchPaggpixApi(de, ate, { agrupado = false } = {}) {
+    const falha = (mensagem) => { if (!agrupado) setError(mensagem); return mensagem }
+    const blocos = diasEmBlocos(de, ate, 14)
+    if (!blocos) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
+    if (!agrupado && files.pagpix && !window.confirm('Buscar do PaggPix substituirá o relatório de recebimentos atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return null
+    if (!agrupado) setError('')
+    setPaggpixApiBusy(true)
+    try {
+      setPaggpixApiProgress(`Lendo ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}…`)
+      const { recebimentos } = await buscarRecebimentosPaggpixApi(blocos[0].de, blocos[0].ate)
+      const rows = parsePaggpixApi(recebimentos)
+      if (!rows.length) return falha('O PaggPix não devolveu nenhum PIX pago nesse período.')
+      const nome = `PaggPix (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
+      setPixSourceType('paggpix')
+      setFiles((previous) => ({ ...previous, pagpix: { fileName: nome, lines: rows.map((row) => row.raw), rows, reportType: 'paggpix', origem: 'api' } }))
+      setOutput(null)
+      setManualUnmatches({})
+      setManualMatches({})
+      setManualReceipts({})
+      setReturnMatches({})
+      setInvestigatingCase(null)
+      setDiscountAudit(null)
+      // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
+      deleteOriginalFile('pagpix')
+      setOriginals((current) => { const next = { ...current }; delete next.pagpix; return next })
+      setHistoryMessage(`${rows.length} PIX pagos lidos direto do PaggPix. A API não informa balcão/delivery nem operador: a conferência usa valor, dia e horário.`)
+      return null
+    } catch (exception) { return falha(exception.message || 'Não consegui buscar os recebimentos no PaggPix.') }
+    finally { setPaggpixApiBusy(false); setPaggpixApiProgress('') }
+  }
+
+  /** Um clique só: busca as vendas do Trier e os PIX do PaggPix do mesmo período, ao mesmo tempo. Uma falha não impede a outra. */
+  async function fetchIntegracoes(de, ate) {
+    if (!diasEmBlocos(de, ate, 7)) { setError('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).'); return }
+    if ((files.trier || files.pagpix) && !window.confirm('Buscar nas integrações substituirá os relatórios de vendas e de recebimentos PIX atuais e as conciliações manuais ligadas a eles. Deseja continuar?')) return
+    setError('')
+    const [erroTrier, erroPaggpix] = await Promise.all([fetchTrierApi(de, ate, { agrupado: true }), fetchPaggpixApi(de, ate, { agrupado: true })])
+    const erros = [erroTrier && `Trier: ${erroTrier}`, erroPaggpix && `PaggPix: ${erroPaggpix}`].filter(Boolean)
+    if (erros.length) setError(erros.join(' · '))
+    if (!erroTrier && !erroPaggpix) setHistoryMessage('Vendas do Trier e PIX do PaggPix atualizados direto das integrações.')
   }
 
   async function handleFile(key, file, reportType = pixSourceType) {
@@ -1717,7 +1856,8 @@ export default function App() {
     <section className="section-heading no-print"><div><span className="section-kicker">Etapa 1</span><h2>Importe os relatórios</h2><p>Comece pela Relação de Vendas e adicione pelo menos uma fonte de recebimentos.</p></div><div className="privacy-note"><span>✓</span> {storageMode === 'servidor' ? 'Lidos no seu navegador · salvos no banco do PharmaMind' : 'Seus arquivos não saem deste dispositivo'}</div></section>
     <StaffDirectory staff={staff} onSave={saveStaffMember} onToggleActive={toggleStaffActive} onDelete={deleteStaffMember} />
     <SavedReportsPanel files={files} savedAt={historySavedAt} savedBy={historySavedBy} mode={storageMode} conflict={conflict} onKeepMine={keepMine} onLoadServer={loadServerVersion} restoring={!historyReady} message={historyMessage} onClear={clearSavedHistory} onDelete={deleteReport} />
-    <section className="no-print upload-grid">{Object.entries(SOURCES).map(([key, source]) => <FileSlot key={key} sourceKey={key} source={source} file={files[key]} pixSourceType={pixSourceType} onPixSourceTypeChange={changePixSourceType} onDelete={deleteReport} original={originals[key]} onDownloadOriginal={downloadOriginal} onFile={(file) => handleFile(key, file, key === 'pagpix' ? pixSourceType : undefined)} onFetchTrierApi={key === 'trier' && temServidor() ? fetchTrierApi : undefined} trierApiBusy={trierApiBusy} trierApiProgress={trierApiProgress} />)}</section>
+    {temServidor() && <BuscaIntegracoesBar onFetch={fetchIntegracoes} busy={trierApiBusy || paggpixApiBusy} progress={[trierApiProgress, paggpixApiProgress].filter(Boolean).join(' · ')} />}
+    <section className="no-print upload-grid">{Object.entries(SOURCES).map(([key, source]) => <FileSlot key={key} sourceKey={key} source={source} file={files[key]} pixSourceType={pixSourceType} onPixSourceTypeChange={changePixSourceType} onDelete={deleteReport} original={originals[key]} onDownloadOriginal={downloadOriginal} onFile={(file) => handleFile(key, file, key === 'pagpix' ? pixSourceType : undefined)} onFetchTrierApi={key === 'trier' && temServidor() ? fetchTrierApi : undefined} trierApiBusy={trierApiBusy} trierApiProgress={trierApiProgress} onFetchPaggpixApi={key === 'pagpix' && temServidor() ? fetchPaggpixApi : undefined} paggpixApiBusy={paggpixApiBusy} paggpixApiProgress={paggpixApiProgress} />)}</section>
     {error && <div role="alert" className="error-box">{error}</div>}
     <section className="no-print controls"><div className="controls-title"><span className="section-kicker">Etapa 2</span><strong>Defina as tolerâncias</strong></div><label>Tolerância de valor (R$)<input type="number" min="0" step="0.1" value={toleranceValue} onChange={(event) => setToleranceValue(event.target.value)} /></label><label>Tolerância de horário (h)<input type="number" min="0" step="0.5" value={toleranceHours} onChange={(event) => setToleranceHours(event.target.value)} /></label><button className="primary-button" disabled={!canRun} onClick={runReconciliation}><span>Executar conciliação</span><b aria-hidden="true">→</b></button></section>
     <section className="discount-audit-controls no-print"><div className="discount-audit-heading"><span className="discount-audit-icon">%</span><div><span className="section-kicker">Auditoria da Trier</span><strong>Verificar vendas com desconto alto</strong><small>Escolha um limite por percentual ou por valor. Devoluções não entram nessa análise.</small></div></div><div className="discount-audit-form"><div className="discount-mode-toggle" role="group" aria-label="Tipo do limite de desconto"><button type="button" className={discountMode === 'percent' ? 'active' : ''} aria-pressed={discountMode === 'percent'} onClick={() => setDiscountMode('percent')}>% Percentual</button><button type="button" className={discountMode === 'value' ? 'active' : ''} aria-pressed={discountMode === 'value'} onClick={() => setDiscountMode('value')}>R$ Valor</button></div><label>{discountMode === 'percent' ? 'Desconto mínimo (%)' : 'Desconto mínimo (R$)'}<input type="number" min="0" step={discountMode === 'percent' ? '0.1' : '0.01'} value={discountMode === 'percent' ? discountPercentThreshold : discountValueThreshold} onChange={(event) => discountMode === 'percent' ? setDiscountPercentThreshold(event.target.value) : setDiscountValueThreshold(event.target.value)} /></label><button type="button" className="discount-audit-button" disabled={!files.trier} onClick={runDiscountAudit}>Verificar descontos altos <b aria-hidden="true">→</b></button></div></section>
