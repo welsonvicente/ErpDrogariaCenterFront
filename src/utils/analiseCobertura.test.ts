@@ -28,6 +28,14 @@ describe('ajustarJanela (arrastar as barras)', () => {
     expect(ajustarJanela(base, 'pausaIni', -9999).pi).toBe(8 * 60 + 15);
     expect(ajustarJanela(base, 'pausaFim', 9999).pf).toBe(17 * 60 + 20 - 15);
   });
+  it('o intervalo anda inteiro, com a mesma duração, para qualquer ponto do turno', () => {
+    expect(ajustarJanela(base, 'pausa', 90)).toEqual({ ...base, pi: 12 * 60 + 90, pf: 13 * 60 + 90 });
+    expect(ajustarJanela(base, 'pausa', -9999)).toEqual({ ...base, pi: 8 * 60 + 15, pf: 9 * 60 + 15 });
+    const fim = ajustarJanela(base, 'pausa', 9999);
+    expect(fim.pf! - fim.pi!).toBe(60);
+    expect(fim.pf).toBe(17 * 60 + 20 - 15);
+  });
+
   it('mexer numa ponta só muda aquela ponta', () => {
     expect(ajustarJanela(base, 'fim', 30)).toEqual({ ...base, fim: 17 * 60 + 50 });
   });

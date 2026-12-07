@@ -11,7 +11,7 @@ export interface JanelaTurno {
   pi: number | null;
   pf: number | null;
 }
-export type Alca = 'inicio' | 'pausaIni' | 'pausaFim' | 'fim' | 'mover';
+export type Alca = 'inicio' | 'pausaIni' | 'pausaFim' | 'fim' | 'mover' | 'pausa';
 
 const PASSO = 5; // o gerente ajusta de 5 em 5 minutos
 const MINIMO_BLOCO = 15;
@@ -34,6 +34,12 @@ export function ajustarJanela(base: JanelaTurno, alca: Alca, delta: number): Jan
   if (alca === 'mover') {
     const d = clamp(snap(delta), -ini, 1440 - fim);
     return { ini: ini + d, fim: fim + d, pi: pi === null ? null : pi + d, pf: pf === null ? null : pf + d };
+  }
+  if (alca === 'pausa' && comPausa) {
+    // o intervalo inteiro anda e mantém a duração: pode ficar em qualquer ponto entre a entrada e a saída
+    const dur = pf! - pi!;
+    const novoIni = clamp(snap(pi! + delta), ini + MINIMO_BLOCO, fim - MINIMO_BLOCO - dur);
+    return { ini, fim, pi: novoIni, pf: novoIni + dur };
   }
   if (alca === 'inicio') ini = clamp(snap(base.ini + delta), 0, (comPausa ? pi! : fim) - MINIMO_BLOCO);
   else if (alca === 'fim') fim = clamp(snap(base.fim + delta), (comPausa ? pf! : ini) + MINIMO_BLOCO, 1440);
@@ -322,7 +328,11 @@ function Barra({ janela: j, setor, pct, larg, podeArrastar, onAlca, onAbrir, ref
       : [{ de: j.ini, ate: j.fim, esq: 'inicio', dir: 'fim' }];
   return (
     <>
-      {j.pi !== null && j.pf !== null && <span className="es-gt-vao" style={{ left: pct(j.pi), width: larg(j.pi, j.pf) }} title={`Intervalo ${hhmm(j.pi)}–${hhmm(j.pf)}`} />}
+      {j.pi !== null && j.pf !== null && (
+        <span className={`es-gt-vao ${podeArrastar ? 'movel' : ''}`} style={{ left: pct(j.pi), width: larg(j.pi, j.pf) }} title={`Intervalo ${hhmm(j.pi)}–${hhmm(j.pf)}${podeArrastar ? ' — arraste para mudar o horário do intervalo' : ''}`} onPointerDown={podeArrastar ? (e) => onAlca(e, 'pausa') : undefined} onClick={podeArrastar ? undefined : onAbrir}>
+          <span className="es-gt-vao-rot">{fmtMinutos(j.pf - j.pi)}</span>
+        </span>
+      )}
       {blocos.map((b, i) => (
         <span key={i} className={`es-gt-bloco ${setor.toLowerCase()} ${podeArrastar ? 'movel' : ''} ${reforco ? 'reforco' : ''} ${cobrindo ? 'cobrindo' : ''}`} style={{ left: pct(b.de), width: larg(b.de, b.ate) }} onPointerDown={podeArrastar ? (e) => onAlca(e, 'mover') : undefined} onClick={podeArrastar ? undefined : onAbrir} title={`${hhmm(b.de)}–${hhmm(b.ate)}`}>
           <span className="es-gt-rotulo">

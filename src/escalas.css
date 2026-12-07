@@ -371,7 +371,11 @@ textarea.es-area { width: 100%; min-height: 70px; resize: vertical; font: inheri
 .es-gt-cor.whatsapp { background: #7cc99a; }
 .es-gt-cor.entregas { background: #8fb7ee; }
 .es-gt-fechado { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, #eceff1, #eceff1 4px, #f7f8f9 4px, #f7f8f9 8px); pointer-events: none; }
-.es-gt-vao { position: absolute; top: 50%; height: 0; border-top: 2px dashed #b9a24a; pointer-events: none; }
+.es-gt-vao { position: absolute; top: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; z-index: 1; }
+.es-gt-vao::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed #b9a24a; }
+.es-gt-vao.movel { cursor: grab; }
+.es-gt-vao.movel:hover { background: rgba(185, 162, 74, 0.18); border-radius: 6px; }
+.es-gt-vao-rot { position: relative; background: #fffdf2; border: 1px solid #d9b73c; border-radius: 999px; padding: 0 6px; font-size: 10px; font-weight: 700; color: #6b5600; line-height: 14px; pointer-events: none; }
 .es-gt-bloco { position: absolute; top: 4px; bottom: 4px; border-radius: 6px; background: #f0cf63; border: 1px solid #d9b73c; display: flex; align-items: center; overflow: hidden; touch-action: none; user-select: none; }
 .es-gt-bloco.whatsapp { background: #9ad8b2; border-color: #6fbb90; }
 .es-gt-bloco.entregas { background: #a9c9f2; border-color: #7da7de; }
