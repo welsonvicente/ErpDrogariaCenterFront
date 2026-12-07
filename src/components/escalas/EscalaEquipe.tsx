@@ -21,6 +21,7 @@ export const PERFIL_INICIAL: PerfilEscala = {
   podeSubstituirEntrega: false,
   substitutoAtivo: false,
   substitutoImediato: false,
+  horarioLivreDomingo: false,
   ativo: true,
   observacoes: null,
   status: 'ATIVO',
@@ -319,6 +320,14 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
           <span>
             Horário fixo
             <small>Se marcado, o gerador usa sempre o horário habitual (só ajusta a folga). Se não, ele usa o habitual como preferência.</small>
+          </span>
+        </label>
+
+        <label className="es-check">
+          <input type="checkbox" checked={!!p.horarioLivreDomingo} onChange={(e) => mudar('horarioLivreDomingo', e.target.checked)} />
+          <span>
+            No domingo ou feriado pode fazer qualquer horário
+            <small>Se marcado, o gerador não aplica o horário fixo de domingo/feriado a esta pessoa: ela pode entrar e sair em qualquer horário dentro do funcionamento da loja.</small>
           </span>
         </label>
 

@@ -146,6 +146,13 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
     onMudou();
   }
 
+  /** Ajuste feito arrastando as barras da cobertura por hora: grava e atualiza a escala toda (calendário, mapa, conflitos, painel). */
+  async function ajustarHorario(t: TurnoEntrada) {
+    const novo = await escalaService.salvarTurno(id, t);
+    setDet(novo);
+    onMudou();
+  }
+
   async function removerFuncao(setor: Setor, escopo: 'DIA' | 'SEMPRE', motivo: string) {
     if (!celula) return;
     const r = await escalaService.removerFuncao(id, { usuarioId: celula.usuarioId, data: celula.data, setor, escopo, motivo: motivo || undefined });
@@ -267,7 +274,20 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
           onReabrirDia={arquivada ? undefined : async (data) => alterarLoja(() => escalaService.reabrirDia(data), data, false)}
         />}
       {aba === 'mapa' && <EscalaGrade inicio={escala.dataInicio} fim={escala.dataFim} colaboradores={det.colaboradores} turnos={det.turnos} conflitos={det.conflitos} diasFechados={diasFechados} onClicar={(usuarioId, data) => setCelula({ usuarioId, data })} />}
-      {aba === 'cobertura' && <EscalaCobertura cobertura={det.cobertura} />}
+      {aba === 'cobertura' && (
+        <EscalaCobertura
+          cobertura={det.cobertura}
+          inicio={escala.dataInicio}
+          fim={escala.dataFim}
+          colaboradores={det.colaboradores}
+          turnos={det.turnos}
+          config={det.config}
+          diasFechados={diasFechados}
+          somenteLeitura={arquivada}
+          onSalvarTurno={ajustarHorario}
+          onAbrirDia={(usuarioId, data) => setCelula({ usuarioId, data })}
+        />
+      )}
       {aba === 'conflitos' && <EscalaConflitos conflitos={det.conflitos} />}
       {aba === 'historico' && <HistoricoEVersoes id={id} versao={escala.versao} />}
 

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import type { CoberturaDia, Setor, StatusCobertura } from '../../services/escalaService';
+import type { ConfigEscala, CoberturaDia, ResumoColaborador, Setor, StatusCobertura, Turno, TurnoEntrada } from '../../services/escalaService';
 import { ROTULO_SETOR_CURTO, SETORES } from '../../services/escalaService';
+import { EscalaLinhaDoTempo } from './EscalaLinhaDoTempo';
+import { FaixaDeDias, PainelHorasESugestao, ResumoDoMes } from './EscalaResumoMes';
 import { classeDaHora, ROTULO_STATUS_COBERTURA, rotuloDia } from '../../utils/escalas';
 
 const ORDEM_GRAVIDADE: Record<StatusCobertura, number> = { FALTA: 0, MINIMO: 1, ADEQUADA: 2, REFORCO: 3, EXCESSO: 4, FECHADO: 5 };
@@ -14,9 +16,26 @@ function horasEmFalta(dia: CoberturaDia) {
  * Mapa de cobertura por hora: para cada setor e hora, quantos estão presentes contra o mínimo. Vermelho = falta,
  * amarelo = no mínimo (qualquer ausência deixa descoberto), verde = adequado, azul = reforço atendido.
  */
-export function EscalaCobertura({ cobertura }: { cobertura: CoberturaDia[] }) {
+export interface CoberturaProps {
+  cobertura: CoberturaDia[];
+  /** Com tudo isto a aba vira a linha do tempo editável (barras por pessoa, horas, sugestão e resumo do período). */
+  inicio?: string;
+  fim?: string;
+  colaboradores?: ResumoColaborador[];
+  turnos?: Turno[];
+  config?: ConfigEscala;
+  diasFechados?: Map<string, string | null>;
+  somenteLeitura?: boolean;
+  /** Grava o novo horário arrastado. A escala inteira se atualiza (calendário, mapa, conflitos…). */
+  onSalvarTurno?: (t: TurnoEntrada) => Promise<void>;
+  onAbrirDia?: (usuarioId: string, data: string) => void;
+}
+
+export function EscalaCobertura(props: CoberturaProps) {
+  const { cobertura, inicio, fim, colaboradores, turnos, config, diasFechados, somenteLeitura, onSalvarTurno, onAbrirDia } = props;
   const [dataSel, setDataSel] = useState(cobertura[0]?.data ?? '');
   const dia = cobertura.find((d) => d.data === dataSel) ?? cobertura[0];
+  const completo = !!(inicio && fim && colaboradores && turnos && config && onSalvarTurno && onAbrirDia);
 
   const horasAbertas = useMemo(() => {
     if (!dia) return [];
@@ -49,56 +68,66 @@ export function EscalaCobertura({ cobertura }: { cobertura: CoberturaDia[] }) {
 
   return (
     <div className="es-painel">
-      <div className="es-cob-dias" role="tablist" aria-label="Dia da cobertura">
-        {cobertura.map((d) => {
-          const falta = horasEmFalta(d);
-          return (
-            <button key={d.data} type="button" role="tab" aria-selected={d.data === dia.data} className={`es-cob-dia ${d.data === dia.data ? 'ativo' : ''} ${falta > 0 ? 'falta' : 'ok'}`} onClick={() => setDataSel(d.data)}>
-              <strong>{rotuloDia(d.data)}</strong>
-              <small>{falta > 0 ? `${falta}h em falta` : 'coberto'}</small>
-            </button>
-          );
-        })}
-      </div>
+      {completo ? (
+        <FaixaDeDias inicio={inicio!} fim={fim!} selecionado={dia.data} cobertura={cobertura} diasFechados={diasFechados} onEscolher={setDataSel} />
+      ) : (
+        <div className="es-cob-dias" role="tablist" aria-label="Dia da cobertura">
+          {cobertura.map((d) => {
+            const falta = horasEmFalta(d);
+            return (
+              <button key={d.data} type="button" role="tab" aria-selected={d.data === dia.data} className={`es-cob-dia ${d.data === dia.data ? 'ativo' : ''} ${falta > 0 ? 'falta' : 'ok'}`} onClick={() => setDataSel(d.data)}>
+                <strong>{rotuloDia(d.data)}</strong>
+                <small>{falta > 0 ? `${falta}h em falta` : 'coberto'}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="es-rolagem">
-        <table className="es-cob">
-          <thead>
-            <tr>
-              <th className="es-cob-setor">{rotuloDia(dia.data)}</th>
-              {horasAbertas.map((h) => (
-                <th key={h}>{String(h).padStart(2, '0')}h</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {SETORES.map((s) => (
-              <tr key={s}>
-                <th className="es-cob-setor">{ROTULO_SETOR_CURTO[s]}</th>
-                {horasAbertas.map((h) => {
-                  const celula = dia.porSetor[s][h];
-                  return (
-                    <td key={h} className={classeDaHora(celula)} title={`${ROTULO_SETOR_CURTO[s]} às ${String(h).padStart(2, '0')}h: ${celula.presentes} presente(s), mínimo ${celula.minimo}${celula.desejado > celula.minimo ? `, desejado ${celula.desejado}` : ''} — ${ROTULO_STATUS_COBERTURA[celula.status]}`}>
-                      {celula.status === 'FECHADO' ? '' : `${celula.presentes}/${celula.minimo}`}
-                    </td>
-                  );
-                })}
+      {completo ? (
+        <EscalaLinhaDoTempo dia={dia} colaboradores={colaboradores!} turnos={turnos!} fechado={diasFechados?.has(dia.data) ? { motivo: diasFechados.get(dia.data) ?? null } : null} somenteLeitura={!!somenteLeitura} onSalvar={onSalvarTurno!} onAbrir={onAbrirDia!} />
+      ) : (
+        <>
+        <div className="es-rolagem">
+          <table className="es-cob">
+            <thead>
+              <tr>
+                <th className="es-cob-setor">{rotuloDia(dia.data)}</th>
+                {horasAbertas.map((h) => (
+                  <th key={h}>{String(h).padStart(2, '0')}h</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {SETORES.map((s) => (
+                <tr key={s}>
+                  <th className="es-cob-setor">{ROTULO_SETOR_CURTO[s]}</th>
+                  {horasAbertas.map((h) => {
+                    const celula = dia.porSetor[s][h];
+                    return (
+                      <td key={h} className={classeDaHora(celula)} title={`${ROTULO_SETOR_CURTO[s]} às ${String(h).padStart(2, '0')}h: ${celula.presentes} presente(s), mínimo ${celula.minimo}${celula.desejado > celula.minimo ? `, desejado ${celula.desejado}` : ''} — ${ROTULO_STATUS_COBERTURA[celula.status]}`}>
+                        {celula.status === 'FECHADO' ? '' : `${celula.presentes}/${celula.minimo}`}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      <div className="es-legenda">
-        {(Object.keys(ORDEM_GRAVIDADE) as StatusCobertura[])
-          .sort((a, b) => ORDEM_GRAVIDADE[a] - ORDEM_GRAVIDADE[b])
-          .map((s) => (
-            <span key={s}>
-              <i className={`es-cob-${s.toLowerCase()}`} /> {ROTULO_STATUS_COBERTURA[s]}
-            </span>
-          ))}
-        <span>Cada célula mostra presentes/mínimo. O intervalo de cada pessoa não conta como presença.</span>
-      </div>
+        <div className="es-legenda">
+          {(Object.keys(ORDEM_GRAVIDADE) as StatusCobertura[])
+            .sort((a, b) => ORDEM_GRAVIDADE[a] - ORDEM_GRAVIDADE[b])
+            .map((s) => (
+              <span key={s}>
+                <i className={`es-cob-${s.toLowerCase()}`} /> {ROTULO_STATUS_COBERTURA[s]}
+              </span>
+            ))}
+          <span>Cada célula mostra presentes/mínimo. O intervalo de cada pessoa não conta como presença.</span>
+        </div>
+        </>
+      )}
 
       {problemas.length === 0 ? (
         <p className="es-ok">Todos os setores estão com o mínimo coberto em {rotuloDia(dia.data)}.</p>
@@ -124,6 +153,13 @@ export function EscalaCobertura({ cobertura }: { cobertura: CoberturaDia[] }) {
             </li>
           )}
         </ul>
+      )}
+
+      {completo && (
+        <>
+          <PainelHorasESugestao inicio={inicio!} fim={fim!} colaboradores={colaboradores!} turnos={turnos!} cobertura={cobertura} config={config!} />
+          <ResumoDoMes inicio={inicio!} fim={fim!} selecionado={dia.data} colaboradores={colaboradores!} turnos={turnos!} onEscolher={setDataSel} />
+        </>
       )}
     </div>
   );

@@ -74,6 +74,8 @@ export interface PerfilEscala {
   podeSubstituirEntrega: boolean;
   substitutoAtivo: boolean;
   substitutoImediato?: boolean;
+  /** No domingo e no feriado pode fazer qualquer horário (não segue o horário fixo desses dias). */
+  horarioLivreDomingo?: boolean;
   ativo: boolean;
   observacoes: string | null;
   status: StatusColaborador;
@@ -203,6 +205,9 @@ export interface ResumoColaborador {
   funcoes?: Setor[];
   /** Substituto imediato de Entregas: assume quando um entregador folga e nunca folga junto com eles. */
   substitutoImediato?: boolean;
+  /** Modelo (5x2, 6x1…) e carga semanal contratada: base das horas escaladas × disponíveis. */
+  modelo?: ModeloEscala;
+  cargaSemanalMin?: number;
   ativo: boolean;
 }
 
