@@ -162,6 +162,13 @@ export function EscalaLinhaDoTempo({ dia, colaboradores, turnos, fechado, soment
         onAbrir(a.usuarioId, dia.data);
         return;
       }
+      // depois de arrastar, o navegador ainda dispara um "clique" ao soltar: ele não pode abrir os dados da pessoa
+      const engolirClique = (ev: MouseEvent) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      };
+      window.addEventListener('click', engolirClique, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', engolirClique, { capture: true }), 400);
       if (igual(a.base, a.atual)) {
         setArrasto(null);
         return;
@@ -247,7 +254,7 @@ export function EscalaLinhaDoTempo({ dia, colaboradores, turnos, fechado, soment
                         <span key={h} className="es-gt-fechado" style={{ left: pct(h * 60), width: larg(h * 60, h * 60 + 60) }} />
                       ))}
                       {j ? (
-                        <Barra janela={j} setor={turno.setor ?? setor} pct={pct} larg={larg} podeArrastar={podeArrastar} onAlca={(e, alca) => comecar(e, pessoa.usuarioId, alca, turno)} onAbrir={() => onAbrir(pessoa.usuarioId, dia.data)} reforco={turno.reforco} cobrindo={!!turno.cobrindoUsuarioId} />
+                        <Barra janela={j} setor={turno.setor ?? setor} pct={pct} larg={larg} podeArrastar={podeArrastar} leitura={somenteLeitura} onAlca={(e, alca) => comecar(e, pessoa.usuarioId, alca, turno)} onAbrir={() => onAbrir(pessoa.usuarioId, dia.data)} reforco={turno.reforco} cobrindo={!!turno.cobrindoUsuarioId} />
                       ) : (
                         <button type="button" className={`es-gt-folga ${turno.tipo === 'AUSENCIA' ? 'ausencia' : ''}`} onClick={() => onAbrir(pessoa.usuarioId, dia.data)}>
                           {turno.tipo === 'AUSENCIA' ? 'Ausente' : 'Folga'}
@@ -318,7 +325,7 @@ export function EscalaLinhaDoTempo({ dia, colaboradores, turnos, fechado, soment
   );
 }
 
-function Barra({ janela: j, setor, pct, larg, podeArrastar, onAlca, onAbrir, reforco, cobrindo }: { onAbrir: () => void; janela: JanelaTurno; setor: Setor; pct: (m: number) => string; larg: (a: number, b: number) => string; podeArrastar: boolean; onAlca: (e: React.PointerEvent, alca: Alca) => void; reforco: boolean; cobrindo: boolean }) {
+function Barra({ janela: j, setor, pct, larg, podeArrastar, leitura, onAlca, onAbrir, reforco, cobrindo }: { leitura: boolean; onAbrir: () => void; janela: JanelaTurno; setor: Setor; pct: (m: number) => string; larg: (a: number, b: number) => string; podeArrastar: boolean; onAlca: (e: React.PointerEvent, alca: Alca) => void; reforco: boolean; cobrindo: boolean }) {
   const blocos: Array<{ de: number; ate: number; esq: Alca; dir: Alca }> =
     j.pi !== null && j.pf !== null
       ? [
@@ -329,12 +336,12 @@ function Barra({ janela: j, setor, pct, larg, podeArrastar, onAlca, onAbrir, ref
   return (
     <>
       {j.pi !== null && j.pf !== null && (
-        <span className={`es-gt-vao ${podeArrastar ? 'movel' : ''}`} style={{ left: pct(j.pi), width: larg(j.pi, j.pf) }} title={`Intervalo ${hhmm(j.pi)}–${hhmm(j.pf)}${podeArrastar ? ' — arraste para mudar o horário do intervalo' : ''}`} onPointerDown={podeArrastar ? (e) => onAlca(e, 'pausa') : undefined} onClick={podeArrastar ? undefined : onAbrir}>
+        <span className={`es-gt-vao ${podeArrastar ? 'movel' : ''}`} style={{ left: pct(j.pi), width: larg(j.pi, j.pf) }} title={`Intervalo ${hhmm(j.pi)}–${hhmm(j.pf)}${podeArrastar ? ' — arraste para mudar o horário do intervalo' : ''}`} onPointerDown={podeArrastar ? (e) => onAlca(e, 'pausa') : undefined} onClick={leitura ? onAbrir : undefined}>
           <span className="es-gt-vao-rot">{fmtMinutos(j.pf - j.pi)}</span>
         </span>
       )}
       {blocos.map((b, i) => (
-        <span key={i} className={`es-gt-bloco ${setor.toLowerCase()} ${podeArrastar ? 'movel' : ''} ${reforco ? 'reforco' : ''} ${cobrindo ? 'cobrindo' : ''}`} style={{ left: pct(b.de), width: larg(b.de, b.ate) }} onPointerDown={podeArrastar ? (e) => onAlca(e, 'mover') : undefined} onClick={podeArrastar ? undefined : onAbrir} title={`${hhmm(b.de)}–${hhmm(b.ate)}`}>
+        <span key={i} className={`es-gt-bloco ${setor.toLowerCase()} ${podeArrastar ? 'movel' : ''} ${reforco ? 'reforco' : ''} ${cobrindo ? 'cobrindo' : ''}`} style={{ left: pct(b.de), width: larg(b.de, b.ate) }} onPointerDown={podeArrastar ? (e) => onAlca(e, 'mover') : undefined} onClick={leitura ? onAbrir : undefined} title={`${hhmm(b.de)}–${hhmm(b.ate)}`}>
           <span className="es-gt-rotulo">
             {hhmm(b.de)}-{hhmm(b.ate)}
           </span>
