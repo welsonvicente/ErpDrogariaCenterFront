@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, saveReconciliationSession, temServidor, uploadOriginalFile } from './armazenamento.js'
+import { buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, saveReconciliationSession, temServidor, uploadOriginalFile } from './armazenamento.js'
 import {
-  extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines,
-  parsePagPixSpreadsheet, parseStoneLines, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
+  diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines,
+  parsePagPixSpreadsheet, parseStoneLines, parseTrierApi, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
 } from './reconciliation.js'
 
 const EMPTY_FILES = { trier: null, pagpix: null, cielo: null, fechamento: null }
@@ -192,7 +192,27 @@ function importedReportTotal(sourceKey, report) {
   }).reduce((sum, row) => sum + Number(row.valor || 0), 0)
 }
 
-function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownloadOriginal, pixSourceType = 'paggpix', onPixSourceTypeChange }) {
+const isoDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/** "Ou busque direto do Trier": período + botão, no cartão das vendas (só dentro do PharmaMind, com a conexão do Trier configurada). */
+function TrierApiBox({ onFetch, busy, progress }) {
+  const hoje = new Date()
+  const ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1)
+  const [de, setDe] = useState(isoDate(ontem))
+  const [ate, setAte] = useState(isoDate(ontem))
+  const invalido = !de || !ate || de > ate
+  return <div className="trier-api-box">
+    <small className="hint"><b>Ou busque direto do Trier</b> — sem importar o relatório de vendas</small>
+    <div className="trier-api-fields">
+      <label>De<input type="date" value={de} max={isoDate(hoje)} onChange={(event) => setDe(event.target.value)} disabled={busy} /></label>
+      <label>Até<input type="date" value={ate} max={isoDate(hoje)} onChange={(event) => setAte(event.target.value)} disabled={busy} /></label>
+      <button type="button" className="swap-button" disabled={busy || invalido} onClick={() => onFetch(de, ate)}>{busy ? 'Buscando…' : 'Buscar do Trier'}</button>
+    </div>
+    {busy && progress && <small className="hint">{progress}</small>}
+  </div>
+}
+
+function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownloadOriginal, pixSourceType = 'paggpix', onPixSourceTypeChange, onFetchTrierApi, trierApiBusy, trierApiProgress }) {
   const [reviewOpen, setReviewOpen] = useState(false)
   const input = useRef(null)
   const isPagPix = sourceKey === 'pagpix'
@@ -221,6 +241,7 @@ function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownl
         {original && <small className="hint">✓ Arquivo original guardado no banco{original.tamanho ? ` · ${(original.tamanho / 1024 / 1024).toFixed(original.tamanho > 1024 * 1024 ? 1 : 2)} MB` : ''}</small>}
         {reviewOpen && <div className="review-box">{file.lines.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}</div>}
       </>}
+      {isTrier && onFetchTrierApi && <TrierApiBox onFetch={onFetchTrierApi} busy={trierApiBusy} progress={trierApiProgress} />}
     </div>
   </article>
 }
@@ -1048,6 +1069,8 @@ export default function App() {
   const [historyReady, setHistoryReady] = useState(false)
   const [historySavedAt, setHistorySavedAt] = useState('')
   const [historyMessage, setHistoryMessage] = useState('')
+  const [trierApiBusy, setTrierApiBusy] = useState(false)
+  const [trierApiProgress, setTrierApiProgress] = useState('')
   const [historySavedBy, setHistorySavedBy] = useState('')
   const [storageMode, setStorageMode] = useState(modoDeArmazenamento())
   const [originals, setOriginals] = useState({})
@@ -1395,6 +1418,38 @@ export default function App() {
     setInvestigatingCase(null)
   }
 
+  /** Busca as vendas direto da API do Trier (em blocos de 7 dias) e as coloca no lugar do relatório de vendas. */
+  async function fetchTrierApi(de, ate) {
+    const blocos = diasEmBlocos(de, ate, 7)
+    if (!blocos) { setError('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).'); return }
+    if (files.trier && !window.confirm('Buscar do Trier substituirá o relatório de vendas atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return
+    setError('')
+    setTrierApiBusy(true)
+    try {
+      const vendas = []
+      for (let indice = 0; indice < blocos.length; indice += 1) {
+        setTrierApiProgress(`Lendo ${indice + 1} de ${blocos.length}: ${blocos[indice].de.split('-').reverse().join('/')} a ${blocos[indice].ate.split('-').reverse().join('/')}…`)
+        vendas.push(...(await buscarVendasTrierApi(blocos[indice].de, blocos[indice].ate)).vendas)
+      }
+      const rows = parseTrierApi(vendas)
+      if (!rows.length) { setError('O Trier não devolveu nenhuma venda nesse período.'); return }
+      const nome = `Trier (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
+      setFiles((previous) => ({ ...previous, trier: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
+      setOutput(null)
+      setManualUnmatches({})
+      setManualMatches({})
+      setManualReceipts({})
+      setReturnMatches({})
+      setInvestigatingCase(null)
+      setDiscountAudit(null)
+      // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
+      deleteOriginalFile('trier')
+      setOriginals((current) => { const next = { ...current }; delete next.trier; return next })
+      setHistoryMessage(`${rows.length} vendas lidas direto do Trier (${rows.filter((row) => !row.isDev && (row.paymentBreakdown ?? []).some((payment) => ['PIX', 'CARTAO'].includes(payment.forma))).length} com PIX ou cartão).`)
+    } catch (exception) { setError(exception.message || 'Não consegui buscar as vendas no Trier.') }
+    finally { setTrierApiBusy(false); setTrierApiProgress('') }
+  }
+
   async function handleFile(key, file, reportType = pixSourceType) {
     if (!file) return
     setError('')
@@ -1662,7 +1717,7 @@ export default function App() {
     <section className="section-heading no-print"><div><span className="section-kicker">Etapa 1</span><h2>Importe os relatórios</h2><p>Comece pela Relação de Vendas e adicione pelo menos uma fonte de recebimentos.</p></div><div className="privacy-note"><span>✓</span> {storageMode === 'servidor' ? 'Lidos no seu navegador · salvos no banco do PharmaMind' : 'Seus arquivos não saem deste dispositivo'}</div></section>
     <StaffDirectory staff={staff} onSave={saveStaffMember} onToggleActive={toggleStaffActive} onDelete={deleteStaffMember} />
     <SavedReportsPanel files={files} savedAt={historySavedAt} savedBy={historySavedBy} mode={storageMode} conflict={conflict} onKeepMine={keepMine} onLoadServer={loadServerVersion} restoring={!historyReady} message={historyMessage} onClear={clearSavedHistory} onDelete={deleteReport} />
-    <section className="no-print upload-grid">{Object.entries(SOURCES).map(([key, source]) => <FileSlot key={key} sourceKey={key} source={source} file={files[key]} pixSourceType={pixSourceType} onPixSourceTypeChange={changePixSourceType} onDelete={deleteReport} original={originals[key]} onDownloadOriginal={downloadOriginal} onFile={(file) => handleFile(key, file, key === 'pagpix' ? pixSourceType : undefined)} />)}</section>
+    <section className="no-print upload-grid">{Object.entries(SOURCES).map(([key, source]) => <FileSlot key={key} sourceKey={key} source={source} file={files[key]} pixSourceType={pixSourceType} onPixSourceTypeChange={changePixSourceType} onDelete={deleteReport} original={originals[key]} onDownloadOriginal={downloadOriginal} onFile={(file) => handleFile(key, file, key === 'pagpix' ? pixSourceType : undefined)} onFetchTrierApi={key === 'trier' && temServidor() ? fetchTrierApi : undefined} trierApiBusy={trierApiBusy} trierApiProgress={trierApiProgress} />)}</section>
     {error && <div role="alert" className="error-box">{error}</div>}
     <section className="no-print controls"><div className="controls-title"><span className="section-kicker">Etapa 2</span><strong>Defina as tolerâncias</strong></div><label>Tolerância de valor (R$)<input type="number" min="0" step="0.1" value={toleranceValue} onChange={(event) => setToleranceValue(event.target.value)} /></label><label>Tolerância de horário (h)<input type="number" min="0" step="0.5" value={toleranceHours} onChange={(event) => setToleranceHours(event.target.value)} /></label><button className="primary-button" disabled={!canRun} onClick={runReconciliation}><span>Executar conciliação</span><b aria-hidden="true">→</b></button></section>
     <section className="discount-audit-controls no-print"><div className="discount-audit-heading"><span className="discount-audit-icon">%</span><div><span className="section-kicker">Auditoria da Trier</span><strong>Verificar vendas com desconto alto</strong><small>Escolha um limite por percentual ou por valor. Devoluções não entram nessa análise.</small></div></div><div className="discount-audit-form"><div className="discount-mode-toggle" role="group" aria-label="Tipo do limite de desconto"><button type="button" className={discountMode === 'percent' ? 'active' : ''} aria-pressed={discountMode === 'percent'} onClick={() => setDiscountMode('percent')}>% Percentual</button><button type="button" className={discountMode === 'value' ? 'active' : ''} aria-pressed={discountMode === 'value'} onClick={() => setDiscountMode('value')}>R$ Valor</button></div><label>{discountMode === 'percent' ? 'Desconto mínimo (%)' : 'Desconto mínimo (R$)'}<input type="number" min="0" step={discountMode === 'percent' ? '0.1' : '0.01'} value={discountMode === 'percent' ? discountPercentThreshold : discountValueThreshold} onChange={(event) => discountMode === 'percent' ? setDiscountPercentThreshold(event.target.value) : setDiscountValueThreshold(event.target.value)} /></label><button type="button" className="discount-audit-button" disabled={!files.trier} onClick={runDiscountAudit}>Verificar descontos altos <b aria-hidden="true">→</b></button></div></section>

@@ -330,3 +330,8 @@ table.est-tabela td { vertical-align: middle; }
 .est-barra-rolagem::-webkit-scrollbar-thumb { background: var(--teal); border-radius: 8px; border: 3px solid var(--card); }
 .est-barra-rolagem::-webkit-scrollbar-track { background: var(--bg); }
 @media print { .est-barra-rolagem { display: none !important; } }
+
+/* sincronização direta com o Trier */
+.est-linha-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.est-form-grid .est-linha-acoes,
+.est-form-grid .est-alerta { grid-column: 1 / -1; }

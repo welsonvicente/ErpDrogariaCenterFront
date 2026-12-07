@@ -140,3 +140,50 @@ export type EdicaoProduto = Partial<
     | 'negociarFornecedor'
   >
 >;
+
+// ---- conexão com a API do Trier (sincronização direta, sem planilha) ----
+
+export type SituacaoSincronizacaoTrier = 'OCIOSA' | 'RODANDO' | 'CONCLUIDA' | 'ERRO';
+
+export interface EstadoSincronizacaoTrier {
+  situacao: SituacaoSincronizacaoTrier;
+  etapa: string | null;
+  progresso: number;
+  iniciadaEm: string | null;
+  terminouEm: string | null;
+  erro: string | null;
+}
+
+export interface ResultadoSincronizacaoTrier {
+  ok: boolean;
+  mensagem: string;
+  em: string;
+  comEstoque?: number;
+  parados?: number;
+  ignoradosRecentes?: number;
+  vendasLidas?: number;
+  novos?: number;
+  atualizados?: number;
+  saiuDoRelatorio?: number;
+  diasSemVenda?: number;
+  duracaoSegundos?: number;
+}
+
+export interface ConexaoTrier {
+  configurado: boolean;
+  urlBase: string | null;
+  /** O token nunca volta do servidor; só se sabe se há um salvo. */
+  tokenSalvo: boolean;
+  diasSemVenda: number;
+  diasEntradaRecente: number;
+  ultimaSincronizacaoEm: string | null;
+  ultimoResultado: ResultadoSincronizacaoTrier | null;
+  estado: EstadoSincronizacaoTrier;
+}
+
+export interface TesteConexaoTrier {
+  ok: boolean;
+  mensagem: string;
+  produtoExemplo: string | null;
+  tempoMs: number;
+}

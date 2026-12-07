@@ -465,6 +465,12 @@
 .loaded-file-summary small { color: #81905f; font-size: 8px; }
 .loaded-file-summary strong { color: #4f7200; font-size: 9px; }
 .file-actions { display: flex; gap: 7px; margin-top: 9px; }
+.trier-api-box { margin-top: 12px; padding-top: 11px; border-top: 1px dashed #dcefea; display: grid; gap: 7px; }
+.trier-api-fields { display: flex; flex-wrap: wrap; gap: 7px; align-items: flex-end; }
+.trier-api-fields label { display: grid; gap: 3px; flex: 1 1 110px; font-size: 10.5px; font-weight: 750; color: var(--brand-red-dark); }
+.trier-api-fields input[type="date"] { min-height: 38px; border: 1px solid #dcefea; border-radius: 10px; padding: 6px 8px; font-size: 12px; background: white; }
+.trier-api-fields .swap-button { flex: 1 1 130px; }
+.trier-api-fields .swap-button:disabled { opacity: .55; cursor: not-allowed; }
 .swap-button, .review-button, .delete-file-button { min-height: 38px; flex: 1; border: 1px solid #dcefea; border-radius: 10px; background: white; padding: 7px 8px; color: var(--brand-red-dark); font-size: 10.5px; font-weight: 750; }
 .delete-file-button { border-color: #d3f0e9; background: #f8fffd; }
 .swap-button:hover, .review-button:hover, .delete-file-button:hover { background: var(--brand-red-soft); }

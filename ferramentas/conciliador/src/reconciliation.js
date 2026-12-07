@@ -457,6 +457,57 @@ export async function parseTrierSpreadsheet(file) {
   throw new Error('Nao encontrei uma tabela de vendas Trier valida nesta planilha.')
 }
 
+/**
+ * Divide o período `de`..`ate` (aaaa-mm-dd, inclusive) em blocos de até `tamanho` dias. `null` se o período for
+ * inválido, ao contrário ou maior que `maximoDias` (o servidor só aceita 7 dias por consulta, e a sessão salva tem limite de tamanho).
+ */
+export function diasEmBlocos(de, ate, tamanho = 7, maximoDias = 14) {
+  const meioDia = (texto) => (/^\d{4}-\d{2}-\d{2}$/.test(String(texto ?? '')) ? Date.parse(`${texto}T12:00:00Z`) : NaN)
+  const inicio = meioDia(de)
+  const fim = meioDia(ate)
+  if (Number.isNaN(inicio) || Number.isNaN(fim) || fim < inicio) return null
+  const dias = Math.round((fim - inicio) / 86_400_000) + 1
+  if (dias > maximoDias) return null
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const blocos = []
+  for (let primeiro = 0; primeiro < dias; primeiro += tamanho) {
+    blocos.push({ de: iso(inicio + primeiro * 86_400_000), ate: iso(inicio + Math.min(primeiro + tamanho, dias) * 86_400_000 - 86_400_000) })
+  }
+  return blocos
+}
+
+/**
+ * Vendas lidas direto do Trier (`GET /api/conciliador/trier/vendas`), no mesmo formato que sai do relatório detalhado.
+ * O PIX/cartão de cada venda vem das parcelas do Trier (`pagamentos`); o que sobra do total é dinheiro.
+ */
+export function parseTrierApi(vendas) {
+  const rows = (vendas ?? []).map((venda) => {
+    const operatorOriginal = String(venda.operador ?? '').trim()
+    const valor = Number(venda.valor)
+    const hora = TIME_RE.exec(String(venda.hora ?? ''))?.[1] ?? String(venda.hora ?? '')
+    const data = DATE_RE.exec(String(venda.data ?? ''))?.[1] ?? String(venda.data ?? '')
+    const pagamentos = (venda.pagamentos ?? []).map((pagamento) => ({ forma: pagamento.forma, valor: Number(pagamento.valor), raw: `${pagamento.forma} ${Number(pagamento.valor).toFixed(2)}` }))
+    return {
+      numero: String(venda.numero),
+      forma: venda.forma,
+      operador: OP_CODES.includes(operatorOriginal) ? operatorOriginal : findOperadorCode(operatorOriginal),
+      operadorOriginal: operatorOriginal,
+      tele: venda.tele === 'Sim' ? 'Sim' : '',
+      isDev: Boolean(venda.isDev),
+      data,
+      hora,
+      valor,
+      valorBruto: Number.isFinite(Number(venda.valorBruto)) ? Number(venda.valorBruto) : valor,
+      descontoPercentual: Number(venda.descontoPercentual) || 0,
+      descontoValor: Number(venda.descontoValor) || 0,
+      valorLiquido: Number.isFinite(Number(venda.valorLiquido)) ? Number(venda.valorLiquido) : valor,
+      raw: `API Trier ${venda.numero} ${venda.forma}${venda.isDev ? ' Dev' : ''} ${data} ${hora} ${valor.toFixed(2)}${venda.numeroOrigem ? ` (origem ${venda.numeroOrigem})` : ''}`,
+      paymentBreakdown: pagamentos,
+    }
+  })
+  return finalizePayments(rows)
+}
+
 export function findHighDiscountSales(sales, mode = 'percent', threshold = 0) {
   const safeThreshold = Math.max(0, Number(threshold) || 0)
   const metric = mode === 'value' ? 'descontoValor' : 'descontoPercentual'

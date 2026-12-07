@@ -144,6 +144,21 @@ export async function listOriginalFiles() {
   } catch { return {} }
 }
 
+/**
+ * Vendas do Trier (API de integração) dos dias `de`..`ate` (aaaa-mm-dd, no máximo 7 dias), no lugar de importar o
+ * relatório. Exige o login do PharmaMind e a conexão com o Trier configurada em Estoque parado.
+ */
+export async function buscarVendasTrierApi(de, ate) {
+  if (!credenciais()) throw new Error('Entre no PharmaMind como gerente para buscar as vendas direto do Trier.')
+  let resposta
+  try { resposta = await chamar(`/trier/vendas?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`) }
+  catch { throw new Error('Sem conexão com o servidor do PharmaMind.') }
+  if (resposta.status === 401) throw new Error('Sua sessão do PharmaMind expirou. Entre de novo e repita a busca.')
+  const corpo = await resposta.json().catch(() => ({}))
+  if (!resposta.ok) throw new Error(corpo.message || corpo.error || `O servidor respondeu ${resposta.status}.`)
+  return corpo
+}
+
 /** Manda o arquivo original (PDF/XLS/XLSX) para o banco. Devolve os dados guardados, ou null se não deu. */
 export async function uploadOriginalFile(chave, arquivo) {
   if (!credenciais()) return null

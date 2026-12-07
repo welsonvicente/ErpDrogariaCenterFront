@@ -1,4 +1,5 @@
 import type {
+  ConexaoTrier,
   ConfigEstoque,
   EdicaoProduto,
   HistoricoEstoque,
@@ -6,6 +7,8 @@ import type {
   LinhaImportacao,
   PainelEstoque,
   ProdutoEstoque,
+  TesteConexaoTrier,
+  EstadoSincronizacaoTrier,
 } from '../types/estoque';
 import { api } from './api';
 
@@ -22,6 +25,33 @@ export interface PayloadImportacao {
 export type AbaHistorico = 'importacoes' | 'alteracoes' | 'acoes';
 
 export const estoqueService = {
+  // ---- API do Trier (sincronização direta)
+  async obterConexaoTrier() {
+    const { data } = await api.get<ConexaoTrier>('/estoque/trier');
+    return data;
+  },
+
+  /** `token` vazio/omitido mantém o que já está salvo. */
+  async salvarConexaoTrier(dados: { urlBase: string; token?: string; diasSemVenda: number; diasEntradaRecente: number }) {
+    const { data } = await api.put<ConexaoTrier>('/estoque/trier', dados);
+    return data;
+  },
+
+  async removerConexaoTrier() {
+    await api.delete('/estoque/trier');
+  },
+
+  /** Testa com o que está na tela (sem salvar); campos omitidos usam o que está salvo. */
+  async testarConexaoTrier(dados: { urlBase?: string; token?: string } = {}) {
+    const { data } = await api.post<TesteConexaoTrier>('/estoque/trier/testar', dados);
+    return data;
+  },
+
+  async sincronizarTrier() {
+    const { data } = await api.post<EstadoSincronizacaoTrier>('/estoque/trier/sincronizar');
+    return data;
+  },
+
   async carregar() {
     const { data } = await api.get<PainelEstoque>('/estoque');
     return data;

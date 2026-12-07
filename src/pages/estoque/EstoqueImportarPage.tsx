@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Painel } from '../../components/estoque/Elementos';
+import { SincronizarTrier } from '../../components/estoque/SincronizarTrier';
 import { useEstoque } from '../../context/EstoqueContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { mensagemDeErro } from '../../services/estoqueService';
@@ -39,7 +40,7 @@ const LIMITE_PROBLEMAS_VISIVEIS = 100;
 export function EstoqueImportarPage() {
   useDocumentTitle('Importar relatório — Estoque');
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { produtos, ultimaImportacao, importar, hoje } = useEstoque();
+  const { produtos, ultimaImportacao, importar, hoje, recarregar } = useEstoque();
   const entrada = useRef<HTMLInputElement>(null);
 
   const [fonte, setFonte] = useState<Fonte | null>(null);
@@ -191,7 +192,9 @@ export function EstoqueImportarPage() {
         </div>
       )}
 
-      <Painel titulo="1. Escolha o relatório do Trier">
+      <SincronizarTrier aoConcluir={recarregar} />
+
+      <Painel titulo="1. Ou escolha o relatório do Trier (planilha)">
         <label
           className={`est-dropzone ${arrastando ? 'ativa' : ''}`}
           onDragOver={(e) => {
