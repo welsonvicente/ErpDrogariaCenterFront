@@ -68,6 +68,20 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
       ],
     },
     {
+      rotulo: 'Monitor Fiscal',
+      icone: '📑',
+      itens: [
+        { rotulo: 'Visão geral', icone: '📊', para: `${org}/gerente/fiscal`, exato: true },
+        { rotulo: 'Notas fiscais', icone: '🧾', para: `${org}/gerente/fiscal/notas` },
+        { rotulo: 'Fornecedores', icone: '🚚', para: `${org}/gerente/fiscal/fornecedores` },
+        { rotulo: 'Manifestação', icone: '✍️', para: `${org}/gerente/fiscal/manifestacao` },
+        { rotulo: 'Envios por e-mail', icone: '✉️', para: `${org}/gerente/fiscal/emails` },
+        { rotulo: 'Certificado digital', icone: '🔐', para: `${org}/gerente/fiscal/certificado` },
+        { rotulo: 'Configurações', icone: '🎚️', para: `${org}/gerente/fiscal/configuracoes` },
+        { rotulo: 'Logs e diagnóstico', icone: '🩺', para: `${org}/gerente/fiscal/logs` },
+      ],
+    },
+    {
       rotulo: 'Equipe',
       icone: '👥',
       itens: [

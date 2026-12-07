@@ -1,0 +1,87 @@
+/* ==========================================================================
+   Monitor Fiscal — NF-e de entrada consultadas na SEFAZ.
+   Paleta da Drogaria Center: vermelho #e30613, verde #628b00, verde escuro #173c3a, branco.
+   Usa as variáveis globais (index.css); importado por pages/fiscal/FiscalLayout.tsx.
+   ========================================================================== */
+
+.fis-pagina { display: flex; flex-direction: column; gap: 16px; }
+.fis-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fis-topo h1 { margin: 0; font-size: 20px; color: var(--ink); }
+.fis-topo small { color: var(--ink-soft); }
+.fis-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fis-dica { color: var(--ink-soft); font-size: 13px; line-height: 1.5; margin: 4px 0; }
+.fis-carregando { color: var(--ink-soft); padding: 24px 4px; }
+.fis-painel { padding: 18px 20px; }
+.fis-painel h2 { margin: 0 0 10px; font-size: 16px; color: var(--ink); }
+.fis-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+.fis-direita { text-align: right !important; font-variant-numeric: tabular-nums; }
+
+/* semáforo */
+.fis-selo { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; border: 1px solid; }
+.fis-selo::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.fis-selo-verde { color: #3f6200; background: var(--mint); border-color: #cfe69a; }
+.fis-selo-amarelo { color: #6b4a0b; background: var(--warn-bg); border-color: #ecd09a; }
+.fis-selo-vermelho { color: #8c0711; background: var(--late-bg); border-color: #f2b3b7; }
+.fis-selo-neutro { color: var(--ink-soft); background: #fff; border-color: var(--line); }
+
+/* indicadores */
+.fis-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.fis-kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-left: 4px solid var(--teal); text-align: left; font: inherit; color: inherit; }
+.fis-kpi.fis-kpi-amarelo { border-left-color: var(--warn); }
+.fis-kpi.fis-kpi-vermelho { border-left-color: var(--late); }
+.fis-kpi.fis-kpi-verde { border-left-color: var(--teal); }
+.fis-kpi-titulo { font-size: 12.5px; color: var(--ink-soft); font-weight: 600; }
+.fis-kpi-valor { font-size: 24px; color: var(--ink); line-height: 1.15; word-break: break-word; }
+.fis-kpi-apoio { font-size: 11.5px; color: var(--ink-soft); }
+.fis-kpi.clicavel { cursor: pointer; }
+.fis-kpi.clicavel:hover { background: var(--mint); }
+
+/* avisos */
+.fis-alerta { border-radius: 12px; padding: 10px 14px; font-size: 13.5px; line-height: 1.5; border: 1px solid; margin: 6px 0; }
+.fis-alerta-vermelho { background: var(--late-bg); border-color: #f2b3b7; color: #8c0711; }
+.fis-alerta-amarelo { background: var(--warn-bg); border-color: #ecd09a; color: #6b4a0b; }
+.fis-alerta-verde { background: var(--ok-bg); border-color: #a8dcc3; color: #0f5e3f; }
+
+/* filtros e tabelas */
+.fis-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; }
+.fis-filtros .field { margin: 0; }
+.fis-filtros .field-busca { grid-column: span 2; }
+.fis-tabela-card { padding: 4px 4px 12px; }
+.fis-rolagem { overflow-x: auto; }
+table.fis-tabela { min-width: 100%; font-size: 13px; }
+table.fis-tabela th { white-space: nowrap; background: var(--card); }
+table.fis-tabela td { vertical-align: middle; }
+table.fis-tabela tr.fis-nao-lida td { font-weight: 700; }
+table.fis-tabela tr.fis-clicavel { cursor: pointer; }
+table.fis-tabela tr.fis-clicavel:hover td { background: var(--mint); }
+.fis-vazio { text-align: center; padding: 32px 16px; color: var(--ink-soft); }
+.fis-paginacao { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px 0; font-size: 13px; color: var(--ink-soft); }
+.fis-botao-mini { padding: 4px 10px; font-size: 12.5px; width: auto; margin: 0; }
+
+/* detalhe da nota */
+.fis-detalhe { position: fixed; inset: 0; z-index: 60; background: rgba(23, 60, 58, 0.45); display: flex; justify-content: flex-end; }
+.fis-detalhe-painel { width: min(760px, 100%); height: 100%; overflow-y: auto; background: var(--card); padding: 20px 22px; box-shadow: -8px 0 32px rgba(23, 60, 58, 0.25); display: flex; flex-direction: column; gap: 14px; }
+.fis-detalhe-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.fis-detalhe-topo h2 { margin: 0; font-size: 18px; }
+.fis-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13.5px; margin: 0; }
+.fis-dl dt { color: var(--ink-soft); }
+.fis-dl dd { margin: 0; font-weight: 600; word-break: break-word; }
+.fis-linha-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fis-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 14px; }
+.fis-checks { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.fis-checks label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.fis-checks input { margin-top: 3px; }
+.fis-checks small { display: block; color: var(--ink-soft); font-size: 12.5px; }
+
+/* certificado e cartões de passo */
+.fis-cert { display: flex; flex-direction: column; gap: 6px; }
+.fis-cert-titulo { font-size: 17px; font-weight: 700; }
+.fis-etapas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fis-etapa { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; background: #fff; }
+.fis-etapa b { color: var(--ink); }
+
+@media (max-width: 720px) {
+  .fis-filtros .field-busca { grid-column: span 1; }
+  .fis-detalhe-painel { padding: 16px 14px; }
+  .fis-dl { grid-template-columns: 1fr; }
+}

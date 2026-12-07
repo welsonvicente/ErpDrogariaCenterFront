@@ -1,0 +1,215 @@
+/** Monitor Fiscal — formatos devolvidos por /api/fiscal (ver backend/src/services/Fiscal*Service.ts). */
+
+export type Nivel = 'verde' | 'amarelo' | 'vermelho';
+export type SituacaoNota = 'AUTORIZADA' | 'CANCELADA' | 'DENEGADA';
+export type TipoDocumentoNota = 'RESUMO' | 'COMPLETA';
+export type SituacaoManifestacao = 'SEM_MANIFESTACAO' | 'CIENCIA' | 'CONFIRMACAO' | 'DESCONHECIMENTO' | 'NAO_REALIZADA';
+export type SituacaoEmail = 'PENDENTE' | 'PROCESSANDO' | 'ENVIADO' | 'FALHOU' | 'REENVIO_SOLICITADO';
+export type SituacaoCertificado = 'VALIDO' | 'VENCE_EM_BREVE' | 'VENCIDO' | 'AINDA_NAO_VALIDO';
+
+export type CertificadoStatus =
+  | { existe: false }
+  | {
+      existe: true;
+      titular: string;
+      cnpj: string | null;
+      validoDe: string;
+      validoAte: string;
+      situacao: SituacaoCertificado;
+      diasParaVencer: number;
+      enviadoPor: string | null;
+      enviadoEm: string;
+    };
+
+export interface PainelFiscal {
+  geral: Nivel;
+  consulta: Nivel;
+  emails: Nivel;
+  alertas: Array<{ nivel: Nivel; texto: string }>;
+  ambiente: 1 | 2;
+  consultaAtiva: boolean;
+  emConsulta: boolean;
+  ultimaConsultaEm: string | null;
+  ultimoCstat: number | null;
+  proximaConsultaEm: string | null;
+  bloqueadoAte: string | null;
+  ultNsu: string;
+  maxNsu: string;
+  certificado: CertificadoStatus;
+  recebidasHoje: number;
+  recebidasSemana: number;
+  notasMes: number;
+  valorMes: number;
+  canceladasMes: number;
+  semXml: number;
+  naoLidas: number;
+  emailsPendentes: number;
+  emailsEnviados: number;
+  emailsFalhos: number;
+}
+
+export interface ConfiguracaoFiscal {
+  cnpj: string;
+  ufAutor: number;
+  ambiente: 1 | 2;
+  consultaAtiva: boolean;
+  intervaloMinutos: number;
+  emailsDestino: string[];
+  enviarEmail: boolean;
+  avisarResumo: boolean;
+  anexarDanfe: boolean;
+  limiteAnexosMb: number;
+  cienciaAutomatica: boolean;
+  ultNsu: string;
+  maxNsu: string;
+  proximaConsultaEm: string | null;
+  bloqueadoAte: string | null;
+  ultimaConsultaEm: string | null;
+  ultimoCstat: number | null;
+  ultimoMotivo: string | null;
+  smtpConfigurado: boolean;
+}
+
+export type DadosConfiguracaoFiscal = Pick<
+  ConfiguracaoFiscal,
+  'cnpj' | 'ufAutor' | 'ambiente' | 'consultaAtiva' | 'intervaloMinutos' | 'emailsDestino' | 'enviarEmail' | 'avisarResumo' | 'anexarDanfe' | 'limiteAnexosMb'
+>;
+
+export interface NotaFiscalResumo {
+  id: string;
+  chave: string;
+  numero: string | null;
+  serie: string | null;
+  emitenteCnpj: string | null;
+  emitenteNome: string | null;
+  dataEmissao: string | null;
+  dataAutorizacao: string | null;
+  valorTotal: number | null;
+  situacao: SituacaoNota;
+  tipoDocumento: TipoDocumentoNota;
+  manifestacao: SituacaoManifestacao;
+  lida: boolean;
+  temXml: boolean;
+  canceladaEm: string | null;
+  criadoEm: string;
+}
+
+export interface ItemNotaFiscal {
+  codigo: string;
+  descricao: string;
+  ncm: string | null;
+  cfop: string | null;
+  unidade: string | null;
+  quantidade: number;
+  valorUnitario: number;
+  valorTotal: number;
+}
+
+export interface EmailFiscal {
+  id: string;
+  notaId: string;
+  tipo: 'XML' | 'AVISO';
+  situacao: SituacaoEmail;
+  destinatarios: string[];
+  tentativas: number;
+  proximaTentativaEm: string | null;
+  enviadoEm: string | null;
+  porLink: boolean;
+  erro: string | null;
+  criadoEm: string;
+}
+
+export interface EmailFiscalComNota extends EmailFiscal {
+  nota: { id: string; numero: string | null; emitenteNome: string | null; valorTotal: number | null; chave: string };
+}
+
+export interface NotaFiscalDetalhe extends NotaFiscalResumo {
+  observacao: string | null;
+  protocolo: string | null;
+  nsu: string;
+  itens: ItemNotaFiscal[];
+  eventos: Array<{ id: string; tipoEvento: string; sequencia: number; descricao: string; protocolo: string | null; dataEvento: string | null; criadoEm: string }>;
+  emails: EmailFiscal[];
+  tamanhoXml: number;
+}
+
+export interface ListaNotasFiscais {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  notas: NotaFiscalResumo[];
+}
+
+export interface FiltrosNotas {
+  busca?: string;
+  situacao?: SituacaoNota | '';
+  tipoDocumento?: TipoDocumentoNota | '';
+  manifestacao?: SituacaoManifestacao | '';
+  emitente?: string;
+  de?: string;
+  ate?: string;
+  lida?: 'true' | 'false' | '';
+  pagina?: number;
+  porPagina?: number;
+}
+
+export interface FornecedorFiscal {
+  cnpj: string;
+  nome: string;
+  quantidade: number;
+  valorTotal: number;
+  ultimaEmissao: string | null;
+}
+
+export interface ConsultaFiscal {
+  id: string;
+  origem: 'AGENDADA' | 'MANUAL';
+  ambiente: number;
+  iniciadaEm: string;
+  terminouEm: string | null;
+  nsuInicial: string;
+  nsuFinal: string;
+  maxNsu: string | null;
+  chamadas: number;
+  cstat: number | null;
+  motivo: string | null;
+  documentos: number;
+  notasNovas: number;
+  eventos: number;
+  cancelamentos: number;
+  sucesso: boolean;
+  erro: string | null;
+}
+
+export interface ResultadoConsultaFiscal {
+  consultaId: string;
+  sucesso: boolean;
+  cstat: number | null;
+  motivo: string | null;
+  chamadas: number;
+  documentos: number;
+  notasNovas: number;
+  eventos: number;
+  cancelamentos: number;
+  ultNsu: string;
+  maxNsu: string;
+  proximaConsultaEm: string | null;
+  erro: string | null;
+}
+
+export interface DiagnosticoFiscal {
+  ambiente: 'produção' | 'homologação';
+  consultaAtiva: boolean;
+  certificado: CertificadoStatus;
+  smtp: { configurado: boolean; servidor: string | null };
+  appUrl: string;
+  fusoHorario: string;
+  ultNsu: string;
+  maxNsu: string;
+  ultimoCstat: number | null;
+  ultimoMotivo: string | null;
+  bloqueadoAte: string | null;
+  proximaConsultaEm: string | null;
+  consultasRecentes: ConsultaFiscal[];
+  chaveFiscalPropria: boolean;
+}

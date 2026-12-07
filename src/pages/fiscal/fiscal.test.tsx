@@ -1,0 +1,171 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../../context/AuthContext';
+import { fiscalService } from '../../services/fiscalService';
+import type { CertificadoStatus, ConfiguracaoFiscal, NotaFiscalDetalhe, NotaFiscalResumo, PainelFiscal } from '../../types/fiscal';
+import { FiscalCertificadoPage } from './FiscalCertificadoPage';
+import { FiscalConfigPage } from './FiscalConfigPage';
+import { FiscalNotasPage } from './FiscalNotasPage';
+import { FiscalVisaoGeralPage } from './FiscalVisaoGeralPage';
+
+vi.mock('../../context/AuthContext', () => ({ useAuth: vi.fn() }));
+
+const comoPerfil = (perfil: 'ADMIN' | 'GERENTE') => vi.mocked(useAuth).mockReturnValue({ usuario: { id: 'u1', nome: 'Teste', email: 'a@b.c', perfil } } as unknown as ReturnType<typeof useAuth>);
+
+const certValido: CertificadoStatus = { existe: true, titular: 'DROGARIA TESTE LTDA', cnpj: '45595257000171', validoDe: '2026-01-01T00:00:00Z', validoAte: '2027-06-01T00:00:00Z', situacao: 'VALIDO', diasParaVencer: 180, enviadoPor: 'Welson', enviadoEm: '2026-12-01T12:00:00Z' };
+
+const painel = (extra: Partial<PainelFiscal> = {}): PainelFiscal => ({
+  geral: 'amarelo', consulta: 'amarelo', emails: 'amarelo',
+  alertas: [{ nivel: 'amarelo', texto: 'A consulta automática está desligada.' }],
+  ambiente: 2, consultaAtiva: false, emConsulta: false, ultimaConsultaEm: null, ultimoCstat: null, proximaConsultaEm: null, bloqueadoAte: null,
+  ultNsu: '000000000000012', maxNsu: '000000000000020', certificado: certValido,
+  recebidasHoje: 3, recebidasSemana: 9, notasMes: 21, valorMes: 12345.6, canceladasMes: 1, semXml: 4, naoLidas: 5, emailsPendentes: 2, emailsEnviados: 17, emailsFalhos: 0, ...extra,
+});
+
+const nota = (extra: Partial<NotaFiscalResumo> = {}): NotaFiscalResumo => ({
+  id: 'n1', chave: '26' + '1'.repeat(42), numero: '1234', serie: '1', emitenteCnpj: '11222333000181', emitenteNome: 'DISTRIBUIDORA FICTICIA LTDA',
+  dataEmissao: '2026-12-05T13:30:00Z', dataAutorizacao: null, valorTotal: 1500.5, situacao: 'AUTORIZADA', tipoDocumento: 'COMPLETA', manifestacao: 'SEM_MANIFESTACAO',
+  lida: false, temXml: true, canceladaEm: null, criadoEm: '2026-12-05T14:00:00Z', ...extra,
+});
+
+function na(rota: string, elemento: ReactElement, caminho = '*') {
+  return render(
+    <MemoryRouter initialEntries={[rota]}>
+      <Routes>
+        <Route path={caminho} element={elemento} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('Monitor Fiscal — telas', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    comoPerfil('ADMIN');
+  });
+
+  it('visão geral: mostra os indicadores, alertas, ambiente e o NSU; "Consultar agora" mostra o resultado', async () => {
+    vi.spyOn(fiscalService, 'painel').mockResolvedValue(painel());
+    const consultar = vi.spyOn(fiscalService, 'consultarAgora').mockResolvedValue({
+      consultaId: 'c1', sucesso: true, cstat: 138, motivo: 'ok', chamadas: 1, documentos: 3, notasNovas: 2, eventos: 1, cancelamentos: 0, ultNsu: '000000000000015', maxNsu: '000000000000020', proximaConsultaEm: null, erro: null,
+    });
+    na('/org/gerente/fiscal', <FiscalVisaoGeralPage />);
+
+    expect(await screen.findByText('Homologação')).toBeInTheDocument();
+    expect(screen.getByText('A consulta automática está desligada.')).toBeInTheDocument();
+    expect(screen.getByText('12 / 20')).toBeInTheDocument();
+    expect(screen.getByText('Só em resumo (sem XML)')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar agora' }));
+    expect(consultar).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/2 nota\(s\) nova\(s\)/)).toBeInTheDocument();
+  });
+
+  it('visão geral: mostra o erro quando a SEFAZ está em espera (409 do servidor)', async () => {
+    vi.spyOn(fiscalService, 'painel').mockResolvedValue(painel());
+    vi.spyOn(fiscalService, 'consultarAgora').mockRejectedValue({ response: { data: { message: 'Para não sobrecarregar a SEFAZ, a próxima consulta só pode ser feita após 07/12 15:00.' } } });
+    na('/org/gerente/fiscal', <FiscalVisaoGeralPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Consultar agora' }));
+    expect(await screen.findByText(/Para não sobrecarregar a SEFAZ/)).toBeInTheDocument();
+  });
+
+  it('notas: lista, aplica filtros enviados ao servidor e abre o detalhe com download', async () => {
+    const notas = vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [nota()] });
+    const detalhe: NotaFiscalDetalhe = { ...nota(), lida: true, observacao: null, protocolo: '126000000000001', nsu: '000000000000003', tamanhoXml: 100, eventos: [], emails: [], itens: [{ codigo: 'P1', descricao: 'DIPIRONA 500MG', ncm: '30049099', cfop: '5102', unidade: 'CX', quantidade: 10, valorUnitario: 12, valorTotal: 120 }] };
+    vi.spyOn(fiscalService, 'nota').mockResolvedValue(detalhe);
+    vi.spyOn(fiscalService, 'atualizarNota').mockResolvedValue(detalhe);
+    const baixar = vi.spyOn(fiscalService, 'baixarXml').mockResolvedValue();
+    na('/org/gerente/fiscal/notas?situacao=CANCELADA', <FiscalNotasPage />);
+
+    // a URL já filtra (cartões do painel e links de e-mail abrem a lista filtrada)
+    await waitFor(() => expect(notas).toHaveBeenCalledWith(expect.objectContaining({ situacao: 'CANCELADA' })));
+    expect(await screen.findByText('DISTRIBUIDORA FICTICIA LTDA')).toBeInTheDocument();
+    expect(screen.getByText('R$ 1.500,50')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByPlaceholderText(/Fornecedor, CNPJ/), 'dipirona');
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await waitFor(() => expect(notas).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'dipirona', pagina: 1 })));
+
+    await userEvent.click(screen.getByText('DISTRIBUIDORA FICTICIA LTDA'));
+    const painelDetalhe = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+    expect(await within(painelDetalhe).findByText('DIPIRONA 500MG')).toBeInTheDocument();
+    await userEvent.click(within(painelDetalhe).getByRole('button', { name: 'Baixar XML' }));
+    expect(baixar).toHaveBeenCalledWith('n1', nota().chave);
+  });
+
+  it('notas: nota só em resumo não permite baixar XML/DANFE', async () => {
+    vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [nota({ temXml: false, tipoDocumento: 'RESUMO' })] });
+    vi.spyOn(fiscalService, 'nota').mockResolvedValue({ ...nota({ temXml: false, tipoDocumento: 'RESUMO', lida: true }), observacao: null, protocolo: null, nsu: '1', tamanhoXml: 0, eventos: [], emails: [], itens: [] });
+    na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
+    const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+    expect(await within(dialogo).findByText(/Só o resumo/)).toBeInTheDocument();
+    expect(within(dialogo).getByRole('button', { name: 'Baixar XML' })).toBeDisabled();
+    expect(within(dialogo).getByRole('button', { name: /Baixar DANFE/ })).toBeDisabled();
+  });
+
+  it('certificado: administrador envia (senha limpa depois); o arquivo nunca é mostrado', async () => {
+    vi.spyOn(fiscalService, 'certificado').mockResolvedValue({ existe: false });
+    const enviar = vi.spyOn(fiscalService, 'enviarCertificado').mockResolvedValue(certValido);
+    na('/org/gerente/fiscal/certificado', <FiscalCertificadoPage />);
+
+    expect(await screen.findByText(/Nenhum certificado cadastrado/)).toBeInTheDocument();
+    const arquivo = new File(['conteudo-do-pfx'], 'cert.pfx', { type: 'application/x-pkcs12' });
+    await userEvent.upload(screen.getByLabelText(/Arquivo \.pfx/), arquivo);
+    await userEvent.type(screen.getByLabelText('Senha do certificado'), 'minha-senha');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar certificado' }));
+
+    await waitFor(() => expect(enviar).toHaveBeenCalledWith(expect.any(String), 'minha-senha'));
+    expect(await screen.findByText('DROGARIA TESTE LTDA')).toBeInTheDocument();
+    expect(screen.getByLabelText('Senha do certificado')).toHaveValue('');
+    expect(screen.queryByText('minha-senha')).not.toBeInTheDocument();
+  });
+
+  it('certificado: gerente só vê o estado, sem formulário de envio', async () => {
+    comoPerfil('GERENTE');
+    vi.spyOn(fiscalService, 'certificado').mockResolvedValue(certValido);
+    na('/org/gerente/fiscal/certificado', <FiscalCertificadoPage />);
+    expect(await screen.findByText('DROGARIA TESTE LTDA')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar certificado' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remover certificado' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Somente administradores/)).toBeInTheDocument();
+  });
+
+  it('configurações: valida e-mails, pede confirmação para produção e envia o que foi editado', async () => {
+    const config: ConfiguracaoFiscal = {
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false,
+    };
+    vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config);
+    const salvar = vi.spyOn(fiscalService, 'salvarConfiguracao').mockResolvedValue({ ...config, emailsDestino: ['compras@x.com.br'] });
+    na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);
+
+    const caixa = await screen.findByPlaceholderText('compras@drogariacenter.com.br');
+    await userEvent.type(caixa, 'isto-nao-e-email');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    expect(await screen.findByText(/E-mail inválido: isto-nao-e-email/)).toBeInTheDocument();
+    expect(salvar).not.toHaveBeenCalled();
+
+    await userEvent.clear(caixa);
+    await userEvent.type(caixa, 'compras@x.com.br, Fiscal@X.com.br');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(salvar).toHaveBeenCalledWith(expect.objectContaining({ ambiente: 2, consultaAtiva: false, emailsDestino: ['compras@x.com.br', 'fiscal@x.com.br'], intervaloMinutos: 60 })));
+    expect(await screen.findByText('Configuração salva.')).toBeInTheDocument();
+  });
+
+  it('configurações: gerente vê tudo travado, sem botão de salvar', async () => {
+    comoPerfil('GERENTE');
+    vi.spyOn(fiscalService, 'configuracao').mockResolvedValue({
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cienciaAutomatica: false, ultNsu: '000000000000007', maxNsu: '000000000000007', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: 137, ultimoMotivo: null, smtpConfigurado: true,
+    });
+    na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);
+    expect(await screen.findByText(/modo leitura/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar configurações' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Intervalo entre consultas/)).toBeDisabled();
+    // depois da primeira consulta, CNPJ e ambiente ficam travados para o NSU nunca se misturar
+    expect(screen.getByLabelText('Ambiente')).toBeDisabled();
+  });
+});

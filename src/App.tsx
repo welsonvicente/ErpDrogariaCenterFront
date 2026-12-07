@@ -27,6 +27,15 @@ import { OrganizationRequiredPage } from './pages/OrganizationRequiredPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RegisterOrganizationPage } from './pages/RegisterOrganizationPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { FiscalCertificadoPage } from './pages/fiscal/FiscalCertificadoPage';
+import { FiscalConfigPage } from './pages/fiscal/FiscalConfigPage';
+import { FiscalEmailsPage } from './pages/fiscal/FiscalEmailsPage';
+import { FiscalFornecedoresPage } from './pages/fiscal/FiscalFornecedoresPage';
+import { FiscalLayout } from './pages/fiscal/FiscalLayout';
+import { FiscalLogsPage } from './pages/fiscal/FiscalLogsPage';
+import { FiscalManifestacaoPage } from './pages/fiscal/FiscalManifestacaoPage';
+import { FiscalNotasPage } from './pages/fiscal/FiscalNotasPage';
+import { FiscalVisaoGeralPage } from './pages/fiscal/FiscalVisaoGeralPage';
 import { EstoqueAgrupamentoPage } from './pages/estoque/EstoqueAgrupamentoPage';
 import { EstoqueConfigPage } from './pages/estoque/EstoqueConfigPage';
 import { EstoqueDashboardPage } from './pages/estoque/EstoqueDashboardPage';
@@ -195,6 +204,24 @@ function App() {
             <Route path="simulador" element={<EstoqueSimuladorPage />} />
             <Route path="historico" element={<EstoqueHistoricoPage />} />
             <Route path="configuracoes" element={<EstoqueConfigPage />} />
+          </Route>
+          {/* Monitor Fiscal — NF-e de entrada consultadas na SEFAZ (certificado A1, XML, e-mails). Só lê e organiza documentos; não mexe em estoque nem financeiro. */}
+          <Route
+            path="gerente/fiscal"
+            element={
+              <ProtectedRoute>
+                <FiscalLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<FiscalVisaoGeralPage />} />
+            <Route path="notas" element={<FiscalNotasPage />} />
+            <Route path="fornecedores" element={<FiscalFornecedoresPage />} />
+            <Route path="manifestacao" element={<FiscalManifestacaoPage />} />
+            <Route path="emails" element={<FiscalEmailsPage />} />
+            <Route path="certificado" element={<FiscalCertificadoPage />} />
+            <Route path="configuracoes" element={<FiscalConfigPage />} />
+            <Route path="logs" element={<FiscalLogsPage />} />
           </Route>
           {/* Equipe — controle de ponto: cadastro de rosto/digital, aparelhos, espelho e ajustes. */}
           <Route
