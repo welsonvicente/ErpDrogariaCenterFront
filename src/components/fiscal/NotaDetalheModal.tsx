@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { fiscalService, mensagemDeErro } from '../../services/fiscalService';
 import type { NotaFiscalDetalhe } from '../../types/fiscal';
 import { fmtMoeda, fmtQuantidade } from '../../utils/estoqueFormat';
-import { fmtChave, fmtCnpj, fmtDataHoraRecife, NIVEL_EMAIL, NIVEL_NOTA, ROTULO_EMAIL, ROTULO_MANIFESTACAO, ROTULO_SITUACAO } from '../../utils/fiscalFormat';
+import { fmtChave, fmtCnpj, fmtDataHoraRecife, NIVEL_EMAIL, NIVEL_NOTA, ROTULO_EMAIL, ROTULO_TIPO_EMAIL, ROTULO_MANIFESTACAO, ROTULO_SITUACAO } from '../../utils/fiscalFormat';
 import { Alerta, Selo } from './Elementos';
 import { PainelManifestacao } from './PainelManifestacao';
 
 /** Detalhe de uma nota: dados, itens, eventos, e-mails; baixar XML/DANFE, reenviar e-mail, anotar e marcar como lida. */
 export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () => void }) {
   const [ambiente, setAmbiente] = useState<1 | 2 | undefined>(undefined);
+  const [config, setConfig] = useState<{ emailTrier: string | null } | null>(null);
   const [nota, setNota] = useState<NotaFiscalDetalhe | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -33,7 +34,7 @@ export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () =>
   }, [id]);
 
   useEffect(() => {
-    fiscalService.configuracao().then((c) => setAmbiente(c.ambiente)).catch(() => undefined);
+    fiscalService.configuracao().then((c) => { setAmbiente(c.ambiente); setConfig(c); }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -107,6 +108,11 @@ export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () =>
             </dl>
 
             <div className="fis-linha-acoes">
+              {config?.emailTrier ? (
+                <button type="button" className="btn-ghost" disabled={ocupado || !nota.temXml || nota.situacao !== 'AUTORIZADA'} onClick={() => void executar(async () => { await fiscalService.enviarAoTrier(nota.id); setNota(await fiscalService.nota(nota.id)); }, 'XML enviado para a caixa do Trier. Veja o resultado em "Envios por e-mail".')}>
+                  Enviar XML ao Trier
+                </button>
+              ) : null}
               <button type="button" className="btn-primary" disabled={ocupado || !nota.temXml} onClick={() => void executar(() => fiscalService.baixarXml(nota.id, nota.chave))}>
                 Baixar XML
               </button>
@@ -184,7 +190,7 @@ export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () =>
               <ul>
                 {nota.emails.map((em) => (
                   <li key={em.id}>
-                    <Selo nivel={NIVEL_EMAIL[em.situacao]} texto={ROTULO_EMAIL[em.situacao]} /> {em.tipo === 'XML' ? 'XML + DANFE' : 'Aviso (resumo)'}
+                    <Selo nivel={NIVEL_EMAIL[em.situacao]} texto={ROTULO_EMAIL[em.situacao]} /> {ROTULO_TIPO_EMAIL[em.tipo]}
                     {em.porLink ? ' · por link' : ''} · {em.enviadoEm ? fmtDataHoraRecife(em.enviadoEm) : `${em.tentativas} tentativa(s)`}
                     {em.erro ? <small className="fis-dica"> — {em.erro}</small> : null}
                   </li>

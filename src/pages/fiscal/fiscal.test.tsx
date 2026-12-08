@@ -27,7 +27,7 @@ const painel = (extra: Partial<PainelFiscal> = {}): PainelFiscal => ({
 });
 
 const config = (extra: Partial<ConfiguracaoFiscal> = {}): ConfiguracaoFiscal => ({
-  cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+  cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
   cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false, ...extra,
 });
 
@@ -221,7 +221,7 @@ describe('Monitor Fiscal — telas', () => {
 
   it('configurações: valida e-mails, pede confirmação para produção e envia o que foi editado', async () => {
     const config: ConfiguracaoFiscal = {
-      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
       cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false,
     };
     vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config);
@@ -241,10 +241,55 @@ describe('Monitor Fiscal — telas', () => {
     expect(await screen.findByText('Configuração salva.')).toBeInTheDocument();
   });
 
+  it('configurações: administrador cadastra o e-mail do Trier e ele vai no que é salvo (vazio vira nulo)', async () => {
+    comoPerfil('ADMIN');
+    vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config());
+    const salvar = vi.spyOn(fiscalService, 'salvarConfiguracao').mockResolvedValue(config({ emailTrier: 'xml@drogariacenter.com.br' }));
+    na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);
+    const campo = await screen.findByPlaceholderText('xml@drogariacenter.com.br');
+    expect(campo).toHaveValue('');
+    await userEvent.type(campo, 'xml@drogariacenter.com.br');
+    await userEvent.type(screen.getByLabelText(/Rotinas automáticas: só notas emitidas a partir de/), '2026-12-08');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(salvar).toHaveBeenCalledWith(expect.objectContaining({ emailTrier: 'xml@drogariacenter.com.br', automaticoAPartirDe: '2026-12-08' })));
+    await userEvent.clear(campo);
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(salvar).toHaveBeenLastCalledWith(expect.objectContaining({ emailTrier: null })));
+  });
+
+  it('configurações: sem a data inicial não dá para ligar ciência automática nem o envio ao Trier', async () => {
+    comoPerfil('ADMIN');
+    vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config());
+    const salvar = vi.spyOn(fiscalService, 'salvarConfiguracao').mockResolvedValue(config({ cienciaAutomatica: true, automaticoAPartirDe: '2026-12-08' }));
+    na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);
+    await userEvent.click(await screen.findByLabelText(/Dar ciência da operação automaticamente/));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    expect(await screen.findByText(/Informe a partir de qual data de emissão/)).toBeInTheDocument();
+    expect(salvar).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText(/Rotinas automáticas: só notas emitidas a partir de/), '2026-12-08');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(salvar).toHaveBeenCalledWith(expect.objectContaining({ cienciaAutomatica: true, automaticoAPartirDe: '2026-12-08' })));
+  });
+
+  it('nota completa: com o e-mail do Trier configurado aparece "Enviar XML ao Trier" e o pedido vai para o servidor', async () => {
+    comoPerfil('GERENTE');
+    const completa = nota({ temXml: true, tipoDocumento: 'COMPLETA', lida: true });
+    vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [completa] });
+    vi.spyOn(fiscalService, 'nota').mockResolvedValue({ ...completa, observacao: null, protocolo: null, nsu: '1', tamanhoXml: 10, eventos: [], emails: [], manifestacoes: [], itens: [] });
+    vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config({ emailTrier: 'xml@drogariacenter.com.br' }));
+    const enviar = vi.spyOn(fiscalService, 'enviarAoTrier').mockResolvedValue();
+    na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
+    const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+    await userEvent.click(await within(dialogo).findByRole('button', { name: 'Enviar XML ao Trier' }));
+    await waitFor(() => expect(enviar).toHaveBeenCalledWith('n1'));
+    expect(await within(dialogo).findByText(/XML enviado para a caixa do Trier/)).toBeInTheDocument();
+  });
+
   it('configurações: gerente vê tudo travado, sem botão de salvar', async () => {
     comoPerfil('GERENTE');
     vi.spyOn(fiscalService, 'configuracao').mockResolvedValue({
-      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
       cienciaAutomatica: false, ultNsu: '000000000000007', maxNsu: '000000000000007', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: 137, ultimoMotivo: null, smtpConfigurado: true,
     });
     na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);

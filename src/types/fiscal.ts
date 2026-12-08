@@ -56,6 +56,9 @@ export interface ConfiguracaoFiscal {
   intervaloMinutos: number;
   emailsDestino: string[];
   enviarEmail: boolean;
+  emailTrier: string | null;
+  /** AAAA-MM-DD: as rotinas automáticas (ciência automática e envio ao Trier) só tratam notas emitidas a partir deste dia. */
+  automaticoAPartirDe: string | null;
   avisarResumo: boolean;
   anexarDanfe: boolean;
   limiteAnexosMb: number;
@@ -72,7 +75,7 @@ export interface ConfiguracaoFiscal {
 
 export type DadosConfiguracaoFiscal = Pick<
   ConfiguracaoFiscal,
-  'cnpj' | 'ufAutor' | 'ambiente' | 'consultaAtiva' | 'intervaloMinutos' | 'emailsDestino' | 'enviarEmail' | 'avisarResumo' | 'anexarDanfe' | 'limiteAnexosMb' | 'cienciaAutomatica'
+  'cnpj' | 'ufAutor' | 'ambiente' | 'consultaAtiva' | 'intervaloMinutos' | 'emailsDestino' | 'enviarEmail' | 'emailTrier' | 'automaticoAPartirDe' | 'avisarResumo' | 'anexarDanfe' | 'limiteAnexosMb' | 'cienciaAutomatica'
 >;
 
 export type TipoManifestacao = 'CIENCIA' | 'CONFIRMACAO' | 'DESCONHECIMENTO' | 'NAO_REALIZADA';
@@ -130,7 +133,7 @@ export interface ItemNotaFiscal {
 export interface EmailFiscal {
   id: string;
   notaId: string;
-  tipo: 'XML' | 'AVISO';
+  tipo: 'XML' | 'AVISO' | 'TRIER';
   situacao: SituacaoEmail;
   destinatarios: string[];
   tentativas: number;

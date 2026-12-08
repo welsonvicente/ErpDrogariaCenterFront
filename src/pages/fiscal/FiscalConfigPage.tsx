@@ -30,6 +30,8 @@ export function FiscalConfigPage() {
       intervaloMinutos: c.intervaloMinutos,
       emailsDestino: c.emailsDestino,
       enviarEmail: c.enviarEmail,
+      emailTrier: c.emailTrier,
+      automaticoAPartirDe: c.automaticoAPartirDe,
       avisarResumo: c.avisarResumo,
       anexarDanfe: c.anexarDanfe,
       limiteAnexosMb: c.limiteAnexosMb,
@@ -52,6 +54,10 @@ export function FiscalConfigPage() {
     const ruim = lista.find((x) => !EMAIL.test(x));
     if (ruim) {
       setErro(`E-mail inválido: ${ruim}`);
+      return;
+    }
+    if ((form.cienciaAutomatica || form.emailTrier) && !form.automaticoAPartirDe) {
+      setErro('Informe a partir de qual data de emissão as rotinas automáticas valem (campo "Só notas emitidas a partir de"). Sem isso a primeira consulta trataria até 90 dias de notas antigas.');
       return;
     }
     if (form.ambiente === 1 && config?.ambiente !== 1 && !window.confirm('Passar para o ambiente de PRODUÇÃO? As consultas passam a usar a SEFAZ real. Faça isso só depois de validar o funcionamento com a gerência.')) return;
@@ -121,6 +127,14 @@ export function FiscalConfigPage() {
             <span>Destinatários (um por linha)</span>
             <textarea rows={3} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="compras@drogariacenter.com.br" />
           </label>
+          <label className="field">
+            <span>E-mail do Trier (caixa que o Trier lê para importar a NF-e)</span>
+            <input type="email" value={form.emailTrier ?? ''} onChange={(e) => set('emailTrier', e.target.value.trim() === '' ? null : e.target.value)} placeholder="xml@drogariacenter.com.br" />
+            <small className="fis-dica">
+              Cada nota que chega com o XML completo vai para esse endereço em um e-mail só com o XML anexado (sem DANFE e sem aviso), no formato que o Trier busca. Vazio = não envia.
+              Funciona mesmo com os e-mails da gestão desligados. Notas que chegam só em resumo seguem depois, quando a ciência liberar o XML.
+            </small>
+          </label>
           <div className="fis-checks">
             <label>
               <input type="checkbox" checked={form.enviarEmail} onChange={(e) => set('enviarEmail', e.target.checked)} />
@@ -150,6 +164,14 @@ export function FiscalConfigPage() {
 
         <fieldset disabled={!ehAdmin} style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
           <h2>Manifestação automática</h2>
+          <label className="field">
+            <span>Rotinas automáticas: só notas emitidas a partir de</span>
+            <input type="date" value={form.automaticoAPartirDe ?? ''} onChange={(e) => set('automaticoAPartirDe', e.target.value === '' ? null : e.target.value)} />
+            <small className="fis-dica">
+              Vale para a ciência automática e para o envio automático ao Trier. A primeira consulta em produção traz até ~90 dias de notas; com esta data, só as emitidas a partir dela são tratadas sozinhas.
+              As anteriores continuam na lista, e você pode dar ciência ou enviar ao Trier uma a uma. Obrigatória para ligar qualquer uma das duas rotinas (sugestão: a data de hoje).
+            </small>
+          </label>
           <div className="fis-checks">
             <label>
               <input type="checkbox" checked={!!form.cienciaAutomatica} onChange={(e) => set('cienciaAutomatica', e.target.checked)} />

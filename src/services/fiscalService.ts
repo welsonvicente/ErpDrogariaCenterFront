@@ -109,6 +109,9 @@ export const fiscalService = {
   async reenviarEmailDaNota(notaId: string) {
     await api.post(`/fiscal/notas/${notaId}/reenviar-email`);
   },
+  async enviarAoTrier(notaId: string) {
+    await api.post(`/fiscal/notas/${notaId}/enviar-trier`);
+  },
   async reenviarFalhos() {
     return (await api.post<{ reenfileirados: number }>('/fiscal/emails/reenviar-falhos')).data;
   },

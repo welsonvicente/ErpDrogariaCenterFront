@@ -4,7 +4,7 @@ import { Alerta, Selo } from '../../components/fiscal/Elementos';
 import { fiscalService, mensagemDeErro } from '../../services/fiscalService';
 import type { EmailFiscalComNota, SituacaoEmail } from '../../types/fiscal';
 import { fmtMoeda } from '../../utils/estoqueFormat';
-import { fmtDataHoraRecife, NIVEL_EMAIL, ROTULO_EMAIL } from '../../utils/fiscalFormat';
+import { fmtDataHoraRecife, NIVEL_EMAIL, ROTULO_EMAIL, ROTULO_TIPO_EMAIL } from '../../utils/fiscalFormat';
 
 export function FiscalEmailsPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
@@ -105,7 +105,7 @@ export function FiscalEmailsPage() {
                       {e.nota.emitenteNome ?? '—'} · {fmtMoeda(e.nota.valorTotal)}
                     </small>
                   </td>
-                  <td>{e.tipo === 'XML' ? 'XML + DANFE' : 'Aviso (resumo)'}</td>
+                  <td>{ROTULO_TIPO_EMAIL[e.tipo]}</td>
                   <td>
                     <Selo nivel={NIVEL_EMAIL[e.situacao]} texto={ROTULO_EMAIL[e.situacao]} />
                   </td>

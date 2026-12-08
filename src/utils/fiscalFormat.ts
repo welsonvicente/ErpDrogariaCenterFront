@@ -43,6 +43,8 @@ export const ROTULO_TIPO_MANIFESTACAO: Record<'CIENCIA' | 'CONFIRMACAO' | 'DESCO
   NAO_REALIZADA: 'Operação não realizada',
 };
 
+export const ROTULO_TIPO_EMAIL: Record<'XML' | 'AVISO' | 'TRIER', string> = { XML: 'XML + DANFE', AVISO: 'Aviso (resumo)', TRIER: 'XML para o Trier' };
+
 export const ROTULO_EMAIL: Record<SituacaoEmail, string> = {
   PENDENTE: 'Pendente',
   PROCESSANDO: 'Processando',
