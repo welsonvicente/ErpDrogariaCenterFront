@@ -16,7 +16,8 @@ export type CampoImportacao =
   | 'valorTotal'
   | 'dataUltimaEntrada'
   | 'qtdUltimaCompra'
-  | 'precoUltimaCompra';
+  | 'precoUltimaCompra'
+  | 'precoVenda';
 
 export interface DefinicaoCampo {
   campo: CampoImportacao;
@@ -41,6 +42,7 @@ export const CAMPOS_IMPORTACAO: DefinicaoCampo[] = [
   { campo: 'dataUltimaEntrada', rotulo: 'Data da última compra/entrada', tipo: 'data' },
   { campo: 'qtdUltimaCompra', rotulo: 'Quantidade da última compra', tipo: 'numero' },
   { campo: 'precoUltimaCompra', rotulo: 'Preço da última compra', tipo: 'numero' },
+  { campo: 'precoVenda', rotulo: 'Preço de venda (opcional — vira o "preço de antes" do cartaz)', tipo: 'numero' },
 ];
 
 export type Celula = string | number | boolean | Date | null | undefined;
@@ -71,6 +73,7 @@ const PADROES: Array<[CampoImportacao, RegExp]> = [
   ['dataUltimaEntrada', /(data|dt)\b.*(ult|ultim).*(compra|entrada)|(ult|ultim)\w* (compra|entrada)$|dt ?ult/],
   ['qtdUltimaCompra', /(qtd|qtde|quant|quantidade).*(ult|ultim).*(compra|entrada)|(ult|ultim).*(qtd|qtde|quant)/],
   ['precoUltimaCompra', /(preco|valor|vl|custo|pcusto).*(ult|ultim).*(compra|entrada)|(ult|ultim).*(preco|vl|valor|custo)/],
+  ['precoVenda', /preco (de |da )?venda|preco (de )?balcao|preco publico|preco atual|pvenda|pr venda|vl venda|valor (de |da )?venda|^venda$/],
   ['grupo', /grupo|categoria|classe|familia|departamento|secao/],
   ['laboratorio', /laboratorio|\blab\b|fabricante|industria|marca/],
   ['fornecedor', /fornecedor|distribuidor/],
@@ -309,6 +312,8 @@ export function extrairLinhas(linhas: Celula[][], indiceCabecalho: number, mapa:
       dataUltimaEntrada: data.valor,
       qtdUltimaCompra: lerNumero('qtdUltimaCompra'),
       precoUltimaCompra: lerNumero('precoUltimaCompra'),
+      // só vai quando a planilha tem a coluna; sem ela o preço cadastrado fica como está
+      ...(mapa.precoVenda !== null ? { precoVenda: lerNumero('precoVenda') } : {}),
     };
 
     const anterior = porCodigo.get(codigoTrier);

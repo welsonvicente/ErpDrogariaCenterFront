@@ -42,6 +42,7 @@ describe('detectarMapeamento', () => {
       dataUltimaEntrada: 9,
       qtdUltimaCompra: 10,
       precoUltimaCompra: 11,
+      precoVenda: null,
       fornecedor: 12,
       codigoBarras: 13,
     });
@@ -191,6 +192,7 @@ describe('relatório real do Trier', () => {
       dataUltimaEntrada: 9,
       qtdUltimaCompra: 10,
       precoUltimaCompra: 11,
+      precoVenda: null,
       fornecedor: 12,
     });
   });
@@ -234,5 +236,20 @@ describe('gerarLinhasDemonstracao', () => {
     expect(linhas.some((l) => l.custoUnitario === null)).toBe(true);
     expect(linhas.some((l) => l.fornecedor === null)).toBe(true);
     expect(linhas.some((l) => l.dataUltimaEntrada === null)).toBe(true);
+  });
+});
+
+describe('coluna opcional de preço de venda', () => {
+  it('reconhece "Preço de Venda" e leva o valor para a linha; sem a coluna a linha não traz preço', () => {
+    const cab = ['Cód.', 'Produto', 'Saldo', 'Custo Cad. Produtos', 'Preço de Venda'];
+    const m = detectarMapeamento(cab);
+    expect(m.precoVenda).toBe(4);
+    expect(m.custoUnitario).toBe(3);
+    const r = extrairLinhas([cab, ['10', 'DIPIRONA 500MG', 5, 4, 10.5]], 0, m);
+    expect(r.linhas[0].precoVenda).toBe(10.5);
+
+    const semPreco = ['Cód.', 'Produto', 'Saldo', 'Custo Cad. Produtos'];
+    const r2 = extrairLinhas([semPreco, ['10', 'DIPIRONA 500MG', 5, 4]], 0, detectarMapeamento(semPreco));
+    expect('precoVenda' in r2.linhas[0]).toBe(false);
   });
 });

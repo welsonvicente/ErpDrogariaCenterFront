@@ -114,6 +114,8 @@ export interface LinhaImportacao {
   dataUltimaEntrada: string | null;
   qtdUltimaCompra: number | null;
   precoUltimaCompra: number | null;
+  /** Opcional: preço de venda atual (coluna da planilha ou API do Trier). Ausente/nulo = não altera o cadastrado. */
+  precoVenda?: number | null;
 }
 
 export interface PainelEstoque {

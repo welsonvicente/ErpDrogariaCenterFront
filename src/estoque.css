@@ -335,3 +335,20 @@ table.est-tabela td { vertical-align: middle; }
 .est-linha-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
 .est-form-grid .est-linha-acoes,
 .est-form-grid .est-alerta { grid-column: 1 / -1; }
+
+/* ===== cartaz de oferta a partir dos produtos selecionados ===== */
+.est-cartaz { display: flex; flex-direction: column; gap: 12px; }
+.est-cartaz-ferramentas { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.est-cartaz-tabela { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.est-cartaz-tabela th { text-align: left; font-size: 12px; color: var(--ink-soft); padding: 4px 6px; }
+.est-cartaz-tabela td { padding: 4px 6px; vertical-align: top; border-top: 1px solid var(--line); }
+.est-cartaz-tabela td:first-child { min-width: 260px; }
+.est-cartaz-tabela td:nth-child(2), .est-cartaz-tabela td:nth-child(3) { width: 120px; }
+.est-cartaz-tabela input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.est-cartaz-tabela tr.pendente input { border-color: #e0a800; background: #fffbea; }
+.est-cartaz-erro { display: block; color: #a4121c; font-size: 12px; margin-top: 2px; }
+.est-cartaz-atencao { display: block; color: #8a5a00; font-size: 12px; margin-top: 2px; }
+.est-cartaz-previa { background: #eceff1; border-radius: 10px; padding: 10px; display: flex; justify-content: center; max-height: 60vh; overflow: auto; }
+.est-cartaz-previa canvas { max-width: 100%; height: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); background: #fff; }
+.est-cartaz-acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+.est-cartaz-paginas { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; }

@@ -4,6 +4,7 @@ import { mensagemDeErro } from '../../services/estoqueService';
 import { STATUS_ACAO_LABEL, STATUS_ACAO_ORDEM, type StatusAcao } from '../../types/estoque';
 import { calcularTotais, type ProdutoAnalisado } from '../../utils/estoqueAnalise';
 import { fmtInteiro, fmtMoeda, fmtQuantidade } from '../../utils/estoqueFormat';
+import { CartazOfertaEstoqueModal } from './CartazOfertaEstoqueModal';
 
 interface Props {
   selecionados: Set<string>;
@@ -24,6 +25,7 @@ export function BarraLote({ selecionados, onSelecionados, filtrados }: Props) {
   const [dataInicio, setDataInicio] = useState('');
   const [prazo, setPrazo] = useState('');
   const [aplicando, setAplicando] = useState(false);
+  const [cartazAberto, setCartazAberto] = useState(false);
 
   const escolhidos = useMemo(() => analisados.filter((p) => selecionados.has(p.id)), [analisados, selecionados]);
   const totais = useMemo(() => calcularTotais(escolhidos, config), [escolhidos, config]);
@@ -103,10 +105,14 @@ export function BarraLote({ selecionados, onSelecionados, filtrados }: Props) {
         <button type="button" className="btn-primary" onClick={() => aplicar()} disabled={aplicando}>
           {aplicando ? 'Aplicando…' : 'Aplicar aos selecionados'}
         </button>
+        <button type="button" className="btn-ghost" onClick={() => setCartazAberto(true)} title="Monta o cartaz de oferta (A4) com os produtos selecionados: descrição, preço de antes e preço de agora">
+          🏷️ Gerar cartaz de oferta
+        </button>
         <button type="button" className="btn-ghost" onClick={() => aplicar({ negociarFornecedor: true })} disabled={aplicando} title="Marca os selecionados como candidatos a troca/devolução">
           Marcar p/ negociar
         </button>
       </div>
+      {cartazAberto && <CartazOfertaEstoqueModal produtos={escolhidos} margemMinimaPct={config.margemMinimaPct} onFechar={() => setCartazAberto(false)} />}
     </div>
   );
 }
