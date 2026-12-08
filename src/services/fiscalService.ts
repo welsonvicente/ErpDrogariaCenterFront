@@ -11,6 +11,8 @@ import type {
   NotaFiscalDetalhe,
   PainelFiscal,
   ResultadoConsultaFiscal,
+  ResultadoManifestacao,
+  TipoManifestacao,
 } from '../types/fiscal';
 import { api } from './api';
 
@@ -83,6 +85,10 @@ export const fiscalService = {
   },
   async atualizarNota(id: string, dados: { lida?: boolean; observacao?: string | null }) {
     return (await api.patch<NotaFiscalDetalhe>(`/fiscal/notas/${id}`, dados)).data;
+  },
+  /** Envia a manifestação à SEFAZ (assinada no servidor). Demora alguns segundos. */
+  async manifestar(id: string, tipo: TipoManifestacao, justificativa?: string) {
+    return (await api.post<ResultadoManifestacao>(`/fiscal/notas/${id}/manifestacoes`, { tipo, justificativa }, { timeout: 90_000 })).data;
   },
   async marcarTodasLidas() {
     return (await api.post<{ atualizadas: number }>('/fiscal/notas/marcar-lidas')).data;

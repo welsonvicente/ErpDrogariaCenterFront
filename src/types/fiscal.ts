@@ -72,8 +72,30 @@ export interface ConfiguracaoFiscal {
 
 export type DadosConfiguracaoFiscal = Pick<
   ConfiguracaoFiscal,
-  'cnpj' | 'ufAutor' | 'ambiente' | 'consultaAtiva' | 'intervaloMinutos' | 'emailsDestino' | 'enviarEmail' | 'avisarResumo' | 'anexarDanfe' | 'limiteAnexosMb'
+  'cnpj' | 'ufAutor' | 'ambiente' | 'consultaAtiva' | 'intervaloMinutos' | 'emailsDestino' | 'enviarEmail' | 'avisarResumo' | 'anexarDanfe' | 'limiteAnexosMb' | 'cienciaAutomatica'
 >;
+
+export type TipoManifestacao = 'CIENCIA' | 'CONFIRMACAO' | 'DESCONHECIMENTO' | 'NAO_REALIZADA';
+
+export interface ManifestacaoRegistro {
+  id: string;
+  tipo: TipoManifestacao;
+  tipoEvento: string;
+  origem: 'MANUAL' | 'AUTOMATICA';
+  situacao: 'REGISTRADA' | 'REJEITADA' | 'FALHOU';
+  cstat: number | null;
+  motivo: string | null;
+  protocolo: string | null;
+  justificativa: string | null;
+  ambiente: number;
+  usuarioNome: string | null;
+  enviadoEm: string;
+}
+
+export interface ResultadoManifestacao {
+  resultado: { notaId: string; tipo: TipoManifestacao; situacao: 'REGISTRADA' | 'REJEITADA' | 'FALHOU'; cstat: number | null; motivo: string | null; protocolo: string | null };
+  nota: NotaFiscalDetalhe;
+}
 
 export interface NotaFiscalResumo {
   id: string;
@@ -130,6 +152,7 @@ export interface NotaFiscalDetalhe extends NotaFiscalResumo {
   itens: ItemNotaFiscal[];
   eventos: Array<{ id: string; tipoEvento: string; sequencia: number; descricao: string; protocolo: string | null; dataEvento: string | null; criadoEm: string }>;
   emails: EmailFiscal[];
+  manifestacoes: ManifestacaoRegistro[];
   tamanhoXml: number;
 }
 

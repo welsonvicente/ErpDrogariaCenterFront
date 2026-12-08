@@ -36,6 +36,13 @@ export const ROTULO_MANIFESTACAO: Record<SituacaoManifestacao, string> = {
   NAO_REALIZADA: 'Operação não realizada',
 };
 
+export const ROTULO_TIPO_MANIFESTACAO: Record<'CIENCIA' | 'CONFIRMACAO' | 'DESCONHECIMENTO' | 'NAO_REALIZADA', string> = {
+  CIENCIA: 'Ciência da operação',
+  CONFIRMACAO: 'Confirmação da operação',
+  DESCONHECIMENTO: 'Desconhecimento da operação',
+  NAO_REALIZADA: 'Operação não realizada',
+};
+
 export const ROTULO_EMAIL: Record<SituacaoEmail, string> = {
   PENDENTE: 'Pendente',
   PROCESSANDO: 'Processando',

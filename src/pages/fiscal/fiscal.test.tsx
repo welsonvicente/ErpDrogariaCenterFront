@@ -8,6 +8,7 @@ import { fiscalService } from '../../services/fiscalService';
 import type { CertificadoStatus, ConfiguracaoFiscal, NotaFiscalDetalhe, NotaFiscalResumo, PainelFiscal } from '../../types/fiscal';
 import { FiscalCertificadoPage } from './FiscalCertificadoPage';
 import { FiscalConfigPage } from './FiscalConfigPage';
+import { FiscalManifestacaoPage } from './FiscalManifestacaoPage';
 import { FiscalNotasPage } from './FiscalNotasPage';
 import { FiscalVisaoGeralPage } from './FiscalVisaoGeralPage';
 
@@ -23,6 +24,11 @@ const painel = (extra: Partial<PainelFiscal> = {}): PainelFiscal => ({
   ambiente: 2, consultaAtiva: false, emConsulta: false, ultimaConsultaEm: null, ultimoCstat: null, proximaConsultaEm: null, bloqueadoAte: null,
   ultNsu: '000000000000012', maxNsu: '000000000000020', certificado: certValido,
   recebidasHoje: 3, recebidasSemana: 9, notasMes: 21, valorMes: 12345.6, canceladasMes: 1, semXml: 4, naoLidas: 5, emailsPendentes: 2, emailsEnviados: 17, emailsFalhos: 0, ...extra,
+});
+
+const config = (extra: Partial<ConfiguracaoFiscal> = {}): ConfiguracaoFiscal => ({
+  cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+  cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false, ...extra,
 });
 
 const nota = (extra: Partial<NotaFiscalResumo> = {}): NotaFiscalResumo => ({
@@ -74,7 +80,7 @@ describe('Monitor Fiscal — telas', () => {
 
   it('notas: lista, aplica filtros enviados ao servidor e abre o detalhe com download', async () => {
     const notas = vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [nota()] });
-    const detalhe: NotaFiscalDetalhe = { ...nota(), lida: true, observacao: null, protocolo: '126000000000001', nsu: '000000000000003', tamanhoXml: 100, eventos: [], emails: [], itens: [{ codigo: 'P1', descricao: 'DIPIRONA 500MG', ncm: '30049099', cfop: '5102', unidade: 'CX', quantidade: 10, valorUnitario: 12, valorTotal: 120 }] };
+    const detalhe: NotaFiscalDetalhe = { ...nota(), lida: true, observacao: null, protocolo: '126000000000001', nsu: '000000000000003', tamanhoXml: 100, eventos: [], emails: [], manifestacoes: [], itens: [{ codigo: 'P1', descricao: 'DIPIRONA 500MG', ncm: '30049099', cfop: '5102', unidade: 'CX', quantidade: 10, valorUnitario: 12, valorTotal: 120 }] };
     vi.spyOn(fiscalService, 'nota').mockResolvedValue(detalhe);
     vi.spyOn(fiscalService, 'atualizarNota').mockResolvedValue(detalhe);
     const baixar = vi.spyOn(fiscalService, 'baixarXml').mockResolvedValue();
@@ -98,12 +104,92 @@ describe('Monitor Fiscal — telas', () => {
 
   it('notas: nota só em resumo não permite baixar XML/DANFE', async () => {
     vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [nota({ temXml: false, tipoDocumento: 'RESUMO' })] });
-    vi.spyOn(fiscalService, 'nota').mockResolvedValue({ ...nota({ temXml: false, tipoDocumento: 'RESUMO', lida: true }), observacao: null, protocolo: null, nsu: '1', tamanhoXml: 0, eventos: [], emails: [], itens: [] });
+    vi.spyOn(fiscalService, 'nota').mockResolvedValue({ ...nota({ temXml: false, tipoDocumento: 'RESUMO', lida: true }), observacao: null, protocolo: null, nsu: '1', tamanhoXml: 0, eventos: [], emails: [], manifestacoes: [], itens: [] });
     na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
     const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
     expect(await within(dialogo).findByText(/Só o resumo/)).toBeInTheDocument();
     expect(within(dialogo).getByRole('button', { name: 'Baixar XML' })).toBeDisabled();
     expect(within(dialogo).getByRole('button', { name: /Baixar DANFE/ })).toBeDisabled();
+  });
+
+  describe('manifestação do destinatário', () => {
+    const resumo = () => nota({ temXml: false, tipoDocumento: 'RESUMO', lida: true });
+    const detalheResumo = (extra: Partial<NotaFiscalDetalhe> = {}): NotaFiscalDetalhe => ({ ...resumo(), observacao: null, protocolo: null, nsu: '1', tamanhoXml: 0, eventos: [], emails: [], manifestacoes: [], itens: [], ...extra });
+
+    it('gerente dá ciência na nota (com confirmação) e não vê desconhecimento nem "não realizada"', async () => {
+      comoPerfil('GERENTE');
+      vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [resumo()] });
+      vi.spyOn(fiscalService, 'nota').mockResolvedValue(detalheResumo());
+      vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config({ ambiente: 2 }));
+      const manifestar = vi.spyOn(fiscalService, 'manifestar').mockResolvedValue({
+        resultado: { notaId: 'n1', tipo: 'CIENCIA', situacao: 'REGISTRADA', cstat: 135, motivo: 'ok', protocolo: '891260000000001' },
+        nota: detalheResumo({ manifestacao: 'CIENCIA' }),
+      });
+      na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
+      const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+      expect(await within(dialogo).findByRole('button', { name: 'Ciência da operação' })).toBeInTheDocument();
+      expect(within(dialogo).getByRole('button', { name: 'Confirmação da operação' })).toBeInTheDocument();
+      expect(within(dialogo).queryByRole('button', { name: 'Desconhecimento da operação' })).not.toBeInTheDocument();
+      expect(within(dialogo).queryByRole('button', { name: 'Operação não realizada' })).not.toBeInTheDocument();
+
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Ciência da operação' }));
+      expect(manifestar).not.toHaveBeenCalled(); // primeiro pede confirmação
+      expect(within(dialogo).getByText(/HOMOLOGAÇÃO/)).toBeInTheDocument();
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar e enviar à SEFAZ' }));
+      await waitFor(() => expect(manifestar).toHaveBeenCalledWith('n1', 'CIENCIA', undefined));
+      expect(await within(dialogo).findByText(/registrada na SEFAZ \(protocolo 891260000000001\)/)).toBeInTheDocument();
+    });
+
+    it('administrador vê as quatro opções; "operação não realizada" só habilita com justificativa de 15+ caracteres', async () => {
+      comoPerfil('ADMIN');
+      vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [resumo()] });
+      vi.spyOn(fiscalService, 'nota').mockResolvedValue(detalheResumo({ manifestacao: 'CIENCIA' }));
+      vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config({ ambiente: 1 }));
+      const manifestar = vi.spyOn(fiscalService, 'manifestar').mockResolvedValue({
+        resultado: { notaId: 'n1', tipo: 'NAO_REALIZADA', situacao: 'REGISTRADA', cstat: 135, motivo: 'ok', protocolo: null },
+        nota: detalheResumo({ manifestacao: 'NAO_REALIZADA' }),
+      });
+      na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
+      const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+      expect(await within(dialogo).findByRole('button', { name: 'Desconhecimento da operação' })).toBeInTheDocument();
+      expect(within(dialogo).queryByRole('button', { name: 'Ciência da operação' })).not.toBeInTheDocument(); // já deu ciência
+
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Operação não realizada' }));
+      expect(within(dialogo).getByText(/registrado de verdade/)).toBeInTheDocument();
+      const enviar = within(dialogo).getByRole('button', { name: 'Confirmar e enviar à SEFAZ' });
+      expect(enviar).toBeDisabled();
+      await userEvent.type(within(dialogo).getByLabelText(/Justificativa/), 'Mercadoria não foi entregue');
+      expect(enviar).toBeEnabled();
+      await userEvent.click(enviar);
+      await waitFor(() => expect(manifestar).toHaveBeenCalledWith('n1', 'NAO_REALIZADA', 'Mercadoria não foi entregue'));
+    });
+
+    it('nota com decisão final não oferece nenhuma manifestação', async () => {
+      comoPerfil('ADMIN');
+      vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 25, notas: [resumo()] });
+      vi.spyOn(fiscalService, 'nota').mockResolvedValue(detalheResumo({ manifestacao: 'CONFIRMACAO' }));
+      vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config());
+      na('/org/gerente/fiscal/notas?nota=n1', <FiscalNotasPage />);
+      const dialogo = await screen.findByRole('dialog', { name: 'Detalhe da nota fiscal' });
+      expect(await within(dialogo).findByText(/decisão final registrada/)).toBeInTheDocument();
+      expect(within(dialogo).queryByRole('button', { name: 'Confirmação da operação' })).not.toBeInTheDocument();
+    });
+
+    it('página: lista as notas aguardando ciência e dá ciência a uma delas', async () => {
+      comoPerfil('GERENTE');
+      const notas = vi.spyOn(fiscalService, 'notas').mockResolvedValue({ total: 1, pagina: 1, porPagina: 50, notas: [resumo()] });
+      vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config({ cienciaAutomatica: false }));
+      const manifestar = vi.spyOn(fiscalService, 'manifestar').mockResolvedValue({
+        resultado: { notaId: 'n1', tipo: 'CIENCIA', situacao: 'REGISTRADA', cstat: 135, motivo: 'ok', protocolo: '1' },
+        nota: detalheResumo({ manifestacao: 'CIENCIA' }),
+      });
+      na('/org/gerente/fiscal/manifestacao', <FiscalManifestacaoPage />);
+      expect(await screen.findByText('DISTRIBUIDORA FICTICIA LTDA')).toBeInTheDocument();
+      expect(notas).toHaveBeenCalledWith(expect.objectContaining({ manifestacao: 'SEM_MANIFESTACAO', tipoDocumento: 'RESUMO' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Dar ciência' }));
+      await waitFor(() => expect(manifestar).toHaveBeenCalledWith('n1', 'CIENCIA'));
+      expect(await screen.findByText(/ciência registrada na SEFAZ/)).toBeInTheDocument();
+    });
   });
 
   it('certificado: administrador envia (senha limpa depois); o arquivo nunca é mostrado', async () => {

@@ -33,6 +33,7 @@ export function FiscalConfigPage() {
       avisarResumo: c.avisarResumo,
       anexarDanfe: c.anexarDanfe,
       limiteAnexosMb: c.limiteAnexosMb,
+      cienciaAutomatica: c.cienciaAutomatica,
     });
     setEmails(c.emailsDestino.join('\n'));
   }, []);
@@ -147,14 +148,17 @@ export function FiscalConfigPage() {
           </label>
         </fieldset>
 
-        <fieldset disabled style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
+        <fieldset disabled={!ehAdmin} style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
           <h2>Manifestação automática</h2>
           <div className="fis-checks">
             <label>
-              <input type="checkbox" checked={config.cienciaAutomatica} readOnly />
+              <input type="checkbox" checked={!!form.cienciaAutomatica} onChange={(e) => set('cienciaAutomatica', e.target.checked)} />
               <span>
-                Ciência da operação automática
-                <small>Desligada. Chega na próxima entrega, junto com o envio manual da ciência.</small>
+                Dar ciência da operação automaticamente
+                <small>
+                  Depois de cada consulta, o sistema envia à SEFAZ a ciência das notas que chegaram só em resumo, para que o XML completo seja liberado na consulta seguinte.
+                  É só a ciência: confirmação, desconhecimento e “operação não realizada” são sempre decididos por uma pessoa.
+                </small>
               </span>
             </label>
           </div>

@@ -4,9 +4,11 @@ import type { NotaFiscalDetalhe } from '../../types/fiscal';
 import { fmtMoeda, fmtQuantidade } from '../../utils/estoqueFormat';
 import { fmtChave, fmtCnpj, fmtDataHoraRecife, NIVEL_EMAIL, NIVEL_NOTA, ROTULO_EMAIL, ROTULO_MANIFESTACAO, ROTULO_SITUACAO } from '../../utils/fiscalFormat';
 import { Alerta, Selo } from './Elementos';
+import { PainelManifestacao } from './PainelManifestacao';
 
 /** Detalhe de uma nota: dados, itens, eventos, e-mails; baixar XML/DANFE, reenviar e-mail, anotar e marcar como lida. */
 export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () => void }) {
+  const [ambiente, setAmbiente] = useState<1 | 2 | undefined>(undefined);
   const [nota, setNota] = useState<NotaFiscalDetalhe | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -29,6 +31,10 @@ export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () =>
       vivo = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    fiscalService.configuracao().then((c) => setAmbiente(c.ambiente)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
@@ -119,6 +125,8 @@ export function NotaDetalheModal({ id, aoFechar }: { id: string; aoFechar: () =>
               <span>Observação interna</span>
               <textarea rows={2} value={observacao} maxLength={1000} onChange={(e) => setObservacao(e.target.value)} onBlur={() => observacao !== (nota.observacao ?? '') && void executar(async () => setNota(await fiscalService.atualizarNota(nota.id, { observacao })), 'Observação salva.')} />
             </label>
+
+            <PainelManifestacao nota={nota} ambiente={ambiente} aoAtualizar={setNota} />
 
             <h3>Itens ({nota.itens.length})</h3>
             {nota.itens.length === 0 ? (

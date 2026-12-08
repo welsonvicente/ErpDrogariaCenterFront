@@ -85,3 +85,16 @@ table.fis-tabela tr.fis-clicavel:hover td { background: var(--mint); }
   .fis-detalhe-painel { padding: 16px 14px; }
   .fis-dl { grid-template-columns: 1fr; }
 }
+
+/* Confirmação antes de enviar uma manifestação à SEFAZ */
+.fis-confirma {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid #628b00;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: rgba(98, 139, 0, 0.07);
+}
+.fis-confirma p {
+  margin: 0 0 8px;
+}
