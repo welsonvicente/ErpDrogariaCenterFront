@@ -5,9 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../../context/AuthContext';
 import { fiscalService } from '../../services/fiscalService';
-import type { CertificadoStatus, ConfiguracaoFiscal, NotaFiscalDetalhe, NotaFiscalResumo, PainelFiscal } from '../../types/fiscal';
+import type { CertificadoStatus, ConfiguracaoFiscal, EnvioXml, NotaFiscalDetalhe, NotaFiscalResumo, PainelFiscal } from '../../types/fiscal';
 import { FiscalCertificadoPage } from './FiscalCertificadoPage';
 import { FiscalConfigPage } from './FiscalConfigPage';
+import { FiscalEmailsPage } from './FiscalEmailsPage';
 import { FiscalManifestacaoPage } from './FiscalManifestacaoPage';
 import { FiscalNotasPage } from './FiscalNotasPage';
 import { FiscalVisaoGeralPage } from './FiscalVisaoGeralPage';
@@ -23,11 +24,12 @@ const painel = (extra: Partial<PainelFiscal> = {}): PainelFiscal => ({
   alertas: [{ nivel: 'amarelo', texto: 'A consulta automática está desligada.' }],
   ambiente: 2, consultaAtiva: false, emConsulta: false, ultimaConsultaEm: null, ultimoCstat: null, proximaConsultaEm: null, bloqueadoAte: null,
   ultNsu: '000000000000012', maxNsu: '000000000000020', certificado: certValido,
-  recebidasHoje: 3, recebidasSemana: 9, notasMes: 21, valorMes: 12345.6, canceladasMes: 1, semXml: 4, naoLidas: 5, emailsPendentes: 2, emailsEnviados: 17, emailsFalhos: 0, ...extra,
+  recebidasHoje: 3, recebidasSemana: 9, notasMes: 21, valorMes: 12345.6, canceladasMes: 1, semXml: 4, naoLidas: 5, emailsPendentes: 2, emailsEnviados: 17, emailsFalhos: 0,
+  modoEnvioXml: 'LOTE', horarioEnvioLote: '06:30', proximoEnvioEm: '2026-12-08T09:30:00Z', ultimoEnvioEm: null, xmlArmazenados: 40, xmlPendentes: 6, xmlEnviadosHoje: 0, xmlFalhos: 0, xmlDuplicadosHoje: 2, xmlDuplicadosTotal: 5, ...extra,
 });
 
 const config = (extra: Partial<ConfiguracaoFiscal> = {}): ConfiguracaoFiscal => ({
-  cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+  cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15, modoEnvioXml: 'LOTE', horarioEnvioLote: '06:30', ultimoLoteEm: null,
   cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false, ...extra,
 });
 
@@ -221,7 +223,7 @@ describe('Monitor Fiscal — telas', () => {
 
   it('configurações: valida e-mails, pede confirmação para produção e envia o que foi editado', async () => {
     const config: ConfiguracaoFiscal = {
-      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15, modoEnvioXml: 'LOTE', horarioEnvioLote: '06:30', ultimoLoteEm: null,
       cienciaAutomatica: false, ultNsu: '000000000000000', maxNsu: '000000000000000', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: null, ultimoMotivo: null, smtpConfigurado: false,
     };
     vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config);
@@ -289,7 +291,7 @@ describe('Monitor Fiscal — telas', () => {
   it('configurações: gerente vê tudo travado, sem botão de salvar', async () => {
     comoPerfil('GERENTE');
     vi.spyOn(fiscalService, 'configuracao').mockResolvedValue({
-      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15,
+      cnpj: '45595257000171', ufAutor: 26, ambiente: 2, consultaAtiva: false, intervaloMinutos: 60, emailsDestino: [], enviarEmail: true, emailTrier: null, automaticoAPartirDe: null, avisarResumo: true, anexarDanfe: true, limiteAnexosMb: 15, modoEnvioXml: 'LOTE', horarioEnvioLote: '06:30', ultimoLoteEm: null,
       cienciaAutomatica: false, ultNsu: '000000000000007', maxNsu: '000000000000007', proximaConsultaEm: null, bloqueadoAte: null, ultimaConsultaEm: null, ultimoCstat: 137, ultimoMotivo: null, smtpConfigurado: true,
     });
     na('/org/gerente/fiscal/configuracoes', <FiscalConfigPage />);
@@ -298,5 +300,87 @@ describe('Monitor Fiscal — telas', () => {
     expect(screen.getByLabelText(/Intervalo entre consultas/)).toBeDisabled();
     // depois da primeira consulta, CNPJ e ambiente ficam travados para o NSU nunca se misturar
     expect(screen.getByLabelText('Ambiente')).toBeDisabled();
+  });
+
+  describe('Central de envios de XML', () => {
+    const envio = (extra: Partial<EnvioXml> = {}): EnvioXml => ({
+      id: 'e1', execucaoId: 'x1', origem: 'AGENDADO', modo: 'LOTE', parte: 1, partes: 1, situacao: 'ENVIADO', assunto: 'Drogaria Center | XML de NF-e | 08/12/2026 | 2 documentos', quantidade: 2, tamanhoBytes: 20480,
+      destinatarios: ['compras@x.com.br'], erro: null, iniciadoEm: '2026-12-08T09:30:00Z', concluidoEm: '2026-12-08T09:30:05Z', totalItens: 2, ...extra,
+    });
+    function preparar(perfil: 'ADMIN' | 'GERENTE', cfg: Partial<ConfiguracaoFiscal> = {}, hist: EnvioXml[] = [envio()]) {
+      comoPerfil(perfil);
+      vi.spyOn(fiscalService, 'painel').mockResolvedValue(painel());
+      vi.spyOn(fiscalService, 'configuracao').mockResolvedValue(config({ emailsDestino: ['compras@x.com.br'], smtpConfigurado: true, ...cfg }));
+      vi.spyOn(fiscalService, 'envios').mockResolvedValue(hist);
+      vi.spyOn(fiscalService, 'emails').mockResolvedValue([]);
+    }
+
+    it('mostra os indicadores, o modo atual, o próximo envio e o histórico', async () => {
+      preparar('GERENTE');
+      na('/org/gerente/fiscal/envios', <FiscalEmailsPage />);
+      expect(await screen.findByRole('heading', { name: 'Central de envios de XML' })).toBeInTheDocument();
+      const indicadores = await screen.findByRole('region', { name: 'Indicadores de envio de XML' });
+      expect(within(indicadores).getByText('XML armazenados').parentElement).toHaveTextContent('40');
+      expect(within(indicadores).getByText('XML pendentes de envio').parentElement).toHaveTextContent('6');
+      expect(within(indicadores).getByText('Duplicados identificados').parentElement).toHaveTextContent('2');
+      expect(within(indicadores).getByText(/Modo: Em lote às 06:30/)).toBeInTheDocument();
+      expect(await screen.findByText(/Lote agendado/)).toBeInTheDocument();
+    });
+
+    it('gerente vê as configurações travadas mas pode mandar o XML agora', async () => {
+      preparar('GERENTE');
+      const enviar = vi.spyOn(fiscalService, 'enviarXmlAgora').mockResolvedValue({ origem: 'MANUAL', execucaoId: 'x', emails: 1, xmlEnviados: 6, avisos: 0, falhas: 0, motivo: null, mensagem: '6 XML enviados em 1 e-mail.' });
+      na('/org/gerente/fiscal/envios', <FiscalEmailsPage />);
+      const form = await screen.findByRole('form', { name: 'Configurações de envio de XML' });
+      expect(within(form).queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument();
+      expect(within(form).getByLabelText(/Horário do envio em lote/)).toBeDisabled();
+      await userEvent.click(within(form).getByRole('button', { name: /Enviar XML agora/ }));
+      await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('6 XML enviados em 1 e-mail.')).toBeInTheDocument();
+    });
+
+    it('admin altera o horário do lote e salva', async () => {
+      preparar('ADMIN');
+      const salvar = vi.spyOn(fiscalService, 'salvarEnvioXml').mockResolvedValue(config({ horarioEnvioLote: '07:15', emailsDestino: ['compras@x.com.br'], smtpConfigurado: true }));
+      na('/org/gerente/fiscal/envios', <FiscalEmailsPage />);
+      const form = await screen.findByRole('form', { name: 'Configurações de envio de XML' });
+      const hora = within(form).getByLabelText(/Horário do envio em lote/);
+      expect(hora).toHaveValue('06:30');
+      expect(within(form).getByRole('button', { name: 'Salvar' })).toBeDisabled(); // nada mudou
+      await userEvent.clear(hora);
+      await userEvent.type(hora, '07:15');
+      await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(salvar).toHaveBeenCalledWith({ modoEnvioXml: 'LOTE', horarioEnvioLote: '07:15', emailsDestino: ['compras@x.com.br'] }));
+      expect(await screen.findByText('Configurações de envio salvas.')).toBeInTheDocument();
+    });
+
+    it('trocar para IMEDIATO com XML aguardando o lote pede confirmação (e cancelar não salva)', async () => {
+      preparar('ADMIN');
+      const salvar = vi.spyOn(fiscalService, 'salvarEnvioXml').mockResolvedValue(config({ modoEnvioXml: 'IMEDIATO' }));
+      const confirma = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      na('/org/gerente/fiscal/envios', <FiscalEmailsPage />);
+      const form = await screen.findByRole('form', { name: 'Configurações de envio de XML' });
+      await userEvent.click(within(form).getByRole('radio', { name: /Envio imediato/ }));
+      await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+      expect(confirma).toHaveBeenCalledWith(expect.stringMatching(/6 XML aguardando o lote/));
+      expect(salvar).not.toHaveBeenCalled();
+      confirma.mockReturnValue(true);
+      await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(salvar).toHaveBeenCalledWith(expect.objectContaining({ modoEnvioXml: 'IMEDIATO' })));
+    });
+
+    it('abre o detalhe de um envio com as chaves e a situação atual de cada nota', async () => {
+      preparar('GERENTE');
+      vi.spyOn(fiscalService, 'envio').mockResolvedValue({
+        ...(({ totalItens: _omitido, ...resto }) => resto)(envio()), partesDaExecucao: [{ id: 'e1', parte: 1, situacao: 'ENVIADO' }],
+        itens: [{ emailId: 'm1', notaId: 'n1', chave: '26' + '1'.repeat(42), numero: '1234', emitenteNome: 'DISTRIBUIDORA FICTICIA LTDA', valorTotal: 100, tipo: 'XML', resultado: 'ANEXADO', situacaoAtual: 'ENVIADO', tentativas: 1, enviadoEm: '2026-12-08T09:30:05Z', erroAtual: null }],
+      });
+      na('/org/gerente/fiscal/envios', <FiscalEmailsPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Ver detalhes' }));
+      const dialogo = await screen.findByRole('dialog', { name: 'Detalhe do envio de XML' });
+      expect(await within(dialogo).findByText(/NF 1234/)).toBeInTheDocument();
+      expect(within(dialogo).getByText('XML anexado')).toBeInTheDocument();
+      expect(within(dialogo).getAllByText('Enviado', { selector: 'span.fis-selo' })).toHaveLength(2); // o e-mail e a nota
+    });
   });
 });

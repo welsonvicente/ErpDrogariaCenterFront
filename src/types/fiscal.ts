@@ -4,7 +4,9 @@ export type Nivel = 'verde' | 'amarelo' | 'vermelho';
 export type SituacaoNota = 'AUTORIZADA' | 'CANCELADA' | 'DENEGADA';
 export type TipoDocumentoNota = 'RESUMO' | 'COMPLETA';
 export type SituacaoManifestacao = 'SEM_MANIFESTACAO' | 'CIENCIA' | 'CONFIRMACAO' | 'DESCONHECIMENTO' | 'NAO_REALIZADA';
-export type SituacaoEmail = 'PENDENTE' | 'PROCESSANDO' | 'ENVIADO' | 'FALHOU' | 'REENVIO_SOLICITADO';
+export type SituacaoEmail = 'PENDENTE' | 'PROCESSANDO' | 'ENVIADO' | 'FALHOU' | 'REENVIO_SOLICITADO' | 'DISPENSADO';
+export type ModoEnvioXml = 'IMEDIATO' | 'LOTE';
+export type OrigemEnvio = 'AGENDADO' | 'RETENTATIVA' | 'MANUAL' | 'IMEDIATO';
 export type SituacaoCertificado = 'VALIDO' | 'VENCE_EM_BREVE' | 'VENCIDO' | 'AINDA_NAO_VALIDO';
 
 export type CertificadoStatus =
@@ -46,6 +48,18 @@ export interface PainelFiscal {
   emailsPendentes: number;
   emailsEnviados: number;
   emailsFalhos: number;
+  // Central de envios de XML
+  modoEnvioXml: ModoEnvioXml;
+  horarioEnvioLote: string;
+  /** Só no modo LOTE. */
+  proximoEnvioEm: string | null;
+  ultimoEnvioEm: string | null;
+  xmlArmazenados: number;
+  xmlPendentes: number;
+  xmlEnviadosHoje: number;
+  xmlFalhos: number;
+  xmlDuplicadosHoje: number;
+  xmlDuplicadosTotal: number;
 }
 
 export interface ConfiguracaoFiscal {
@@ -62,6 +76,10 @@ export interface ConfiguracaoFiscal {
   avisarResumo: boolean;
   anexarDanfe: boolean;
   limiteAnexosMb: number;
+  modoEnvioXml: ModoEnvioXml;
+  /** HH:MM, horário de Recife. */
+  horarioEnvioLote: string;
+  ultimoLoteEm: string | null;
   cienciaAutomatica: boolean;
   ultNsu: string;
   maxNsu: string;
@@ -141,6 +159,7 @@ export interface EmailFiscal {
   enviadoEm: string | null;
   porLink: boolean;
   erro: string | null;
+  loteId: string | null;
   criadoEm: string;
 }
 
@@ -221,6 +240,63 @@ export interface ResultadoConsultaFiscal {
   maxNsu: string;
   proximaConsultaEm: string | null;
   erro: string | null;
+}
+
+export interface DadosEnvioXml {
+  modoEnvioXml: ModoEnvioXml;
+  horarioEnvioLote: string;
+  emailsDestino?: string[];
+}
+
+export interface ResultadoEnvioXml {
+  origem: 'AGENDADO' | 'RETENTATIVA' | 'MANUAL';
+  execucaoId: string | null;
+  emails: number;
+  xmlEnviados: number;
+  avisos: number;
+  falhas: number;
+  motivo: 'SEM_DOCUMENTOS' | 'SEM_DESTINATARIO' | 'AGUARDANDO_SMTP' | 'DESLIGADO' | 'JA_EXECUTADO' | 'EM_EXECUCAO' | null;
+  mensagem: string;
+}
+
+/** Um e-mail de XML enviado (ou que falhou) — linha do histórico. */
+export interface EnvioXml {
+  id: string;
+  execucaoId: string;
+  origem: OrigemEnvio;
+  modo: ModoEnvioXml;
+  parte: number;
+  partes: number;
+  situacao: 'ENVIADO' | 'FALHOU';
+  assunto: string;
+  quantidade: number;
+  tamanhoBytes: number;
+  destinatarios: string[];
+  erro: string | null;
+  iniciadoEm: string;
+  concluidoEm: string | null;
+  totalItens: number;
+}
+
+export interface ItemEnvioXml {
+  emailId: string;
+  notaId: string;
+  chave: string;
+  numero: string | null;
+  emitenteNome: string | null;
+  valorTotal: number | null;
+  tipo: 'XML' | 'AVISO' | 'TRIER';
+  resultado: 'ANEXADO' | 'LINK' | 'RESUMO';
+  /** Como o documento está AGORA (pode ter mudado depois do envio). */
+  situacaoAtual: SituacaoEmail | null;
+  tentativas: number | null;
+  enviadoEm: string | null;
+  erroAtual: string | null;
+}
+
+export interface EnvioXmlDetalhe extends Omit<EnvioXml, 'totalItens'> {
+  itens: ItemEnvioXml[];
+  partesDaExecucao: Array<{ id: string; parte: number; situacao: 'ENVIADO' | 'FALHOU' }>;
 }
 
 export interface DiagnosticoFiscal {

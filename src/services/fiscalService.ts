@@ -3,14 +3,18 @@ import type {
   ConfiguracaoFiscal,
   ConsultaFiscal,
   DadosConfiguracaoFiscal,
+  DadosEnvioXml,
   DiagnosticoFiscal,
   EmailFiscalComNota,
+  EnvioXml,
+  EnvioXmlDetalhe,
   FiltrosNotas,
   FornecedorFiscal,
   ListaNotasFiscais,
   NotaFiscalDetalhe,
   PainelFiscal,
   ResultadoConsultaFiscal,
+  ResultadoEnvioXml,
   ResultadoManifestacao,
   TipoManifestacao,
 } from '../types/fiscal';
@@ -58,6 +62,11 @@ export const fiscalService = {
   },
   async salvarConfiguracao(dados: DadosConfiguracaoFiscal) {
     return (await api.put<ConfiguracaoFiscal>('/fiscal/configuracao', dados)).data;
+  },
+
+  /** Modo de envio dos XML, horário do lote e destinatários (só ADMIN). */
+  async salvarEnvioXml(dados: DadosEnvioXml) {
+    return (await api.put<ConfiguracaoFiscal>('/fiscal/configuracao/envio-xml', dados)).data;
   },
 
   async certificado() {
@@ -111,6 +120,16 @@ export const fiscalService = {
   },
   async enviarAoTrier(notaId: string) {
     await api.post(`/fiscal/notas/${notaId}/enviar-trier`);
+  },
+  /** "Enviar XML agora": junta os pendentes em um e-mail (dividido só se passar do limite). Não muda o horário do próximo lote. */
+  async enviarXmlAgora() {
+    return (await api.post<ResultadoEnvioXml>('/fiscal/envios/enviar-agora', undefined, { timeout: 120_000 })).data;
+  },
+  async envios() {
+    return (await api.get<EnvioXml[]>('/fiscal/envios')).data;
+  },
+  async envio(id: string) {
+    return (await api.get<EnvioXmlDetalhe>(`/fiscal/envios/${id}`)).data;
   },
   async reenviarFalhos() {
     return (await api.post<{ reenfileirados: number }>('/fiscal/emails/reenviar-falhos')).data;

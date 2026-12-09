@@ -51,11 +51,26 @@ export const ROTULO_EMAIL: Record<SituacaoEmail, string> = {
   ENVIADO: 'Enviado',
   FALHOU: 'Falhou',
   REENVIO_SOLICITADO: 'Reenvio solicitado',
+  DISPENSADO: 'Dispensado',
 };
 
 export const ROTULO_NIVEL: Record<Nivel, string> = { verde: 'Tudo certo', amarelo: 'Atenção', vermelho: 'Problema' };
 
-export const NIVEL_EMAIL: Record<SituacaoEmail, Nivel> = { PENDENTE: 'amarelo', PROCESSANDO: 'amarelo', ENVIADO: 'verde', FALHOU: 'vermelho', REENVIO_SOLICITADO: 'amarelo' };
+export const NIVEL_EMAIL: Record<SituacaoEmail, Nivel | 'neutro'> = { PENDENTE: 'amarelo', PROCESSANDO: 'amarelo', ENVIADO: 'verde', FALHOU: 'vermelho', REENVIO_SOLICITADO: 'amarelo', DISPENSADO: 'neutro' };
+
+export const ROTULO_ORIGEM_ENVIO: Record<'AGENDADO' | 'RETENTATIVA' | 'MANUAL' | 'IMEDIATO', string> = {
+  AGENDADO: 'Lote agendado',
+  RETENTATIVA: 'Nova tentativa automática',
+  MANUAL: 'Envio manual',
+  IMEDIATO: 'Imediato (por nota)',
+};
+export const ROTULO_MODO_ENVIO: Record<'IMEDIATO' | 'LOTE', string> = { IMEDIATO: 'Imediato', LOTE: 'Em lote' };
+
+export function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 export const NIVEL_NOTA: Record<SituacaoNota, Nivel> = { AUTORIZADA: 'verde', CANCELADA: 'vermelho', DENEGADA: 'vermelho' };
 
 export const ROTULO_CSTAT: Record<number, string> = {
