@@ -190,6 +190,39 @@ export const testarPaggpixApi = (clientId, clientSecret) => chamarPaggpix('/test
  */
 export const buscarRecebimentosPaggpixApi = (de, ate) => chamarPaggpix(`/recebimentos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`)
 
+// -------------------------------------------------------------------- Cielo (EXTC)
+
+async function chamarCielo(caminho, opcoes) {
+  if (!credenciais()) throw new Error('Entre no PharmaMind como gerente para usar a integração com a Cielo.')
+  let resposta
+  try { resposta = await chamar(`/cielo${caminho}`, opcoes) }
+  catch { throw new Error('Sem conexão com o servidor do PharmaMind.') }
+  return corpoOuErro(resposta)
+}
+
+/** Só o que ficou configurado (e o que falta); Client Secret, chave HMAC, certificado e chave privada nunca voltam. */
+export const obterCieloApi = () => chamarCielo('')
+/** Salva só os campos informados (a Cielo entrega as peças em momentos diferentes). */
+export const salvarCieloApi = (dados) => chamarCielo('', { method: 'PUT', ...jsonPaggpix(dados) })
+export const removerCieloApi = () => chamarCielo('', { method: 'DELETE' })
+/** Testa o que está salvo: certificado + credenciais (token) e depois a chave HMAC (pedido de links). */
+export const testarCieloApi = () => chamarCielo('/testar', { method: 'POST' })
+
+/**
+ * Lê o arquivo que a Cielo devolveu (.cer) ou o .key. Texto PEM vai como está; o .cer binário (DER) vai em base64.
+ * O servidor valida; aqui só se evita mandar um arquivo enorme por engano.
+ */
+export async function lerArquivoDeCertificado(arquivo) {
+  if (!arquivo) return ''
+  if (arquivo.size > 30_000) throw new Error('Esse arquivo é grande demais para ser um certificado ou chave da Cielo.')
+  const bytes = new Uint8Array(await arquivo.arrayBuffer())
+  const texto = new TextDecoder('utf-8').decode(bytes)
+  if (texto.includes('-----BEGIN')) return texto
+  let binario = ''
+  for (const byte of bytes) binario += String.fromCharCode(byte)
+  return btoa(binario)
+}
+
 /** Manda o arquivo original (PDF/XLS/XLSX) para o banco. Devolve os dados guardados, ou null se não deu. */
 export async function uploadOriginalFile(chave, arquivo) {
   if (!credenciais()) return null

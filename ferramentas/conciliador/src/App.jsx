@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { buscarRecebimentosPaggpixApi, buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, obterPaggpixApi, removerPaggpixApi, saveReconciliationSession, salvarPaggpixApi, temServidor, testarPaggpixApi, uploadOriginalFile } from './armazenamento.js'
+import { buscarRecebimentosPaggpixApi, buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, lerArquivoDeCertificado, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, obterCieloApi, obterPaggpixApi, removerCieloApi, removerPaggpixApi, saveReconciliationSession, salvarCieloApi, salvarPaggpixApi, temServidor, testarCieloApi, testarPaggpixApi, uploadOriginalFile } from './armazenamento.js'
 import {
   diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines, parsePaggpixApi,
   parsePagPixSpreadsheet, parseStoneLines, parseTrierApi, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
@@ -298,6 +298,120 @@ function PaggpixApiBox({ onFetch, busy, progress }) {
   </div>
 }
 
+/**
+ * "Conexão com a Cielo (Extrato Eletrônico)": as peças que a Cielo entrega (Matriz, Client ID/Secret, chave HMAC, certificado
+ * .cer e chave .key) ficam cifradas no servidor e nunca voltam para a tela. Cada peça pode ser salva quando chegar.
+ * Ainda não busca as vendas: a leitura dos arquivos EDI vem depois de testar a conexão.
+ */
+function CieloConexaoBox() {
+  const [config, setConfig] = useState(null)
+  const [editando, setEditando] = useState(false)
+  const [form, setForm] = useState({ ambiente: 1, merchantCode: '', clientId: '', clientSecret: '', hmacChave: '' })
+  const [certificado, setCertificado] = useState(null)
+  const [chavePrivada, setChavePrivada] = useState(null)
+  const [mensagem, setMensagem] = useState(null)
+  const [teste, setTeste] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const inputCert = useRef(null)
+  const inputChave = useRef(null)
+  useEffect(() => {
+    let vivo = true
+    obterCieloApi().then((atual) => { if (vivo) setConfig(atual) }).catch(() => { if (vivo) setConfig({ indisponivel: true }) })
+    return () => { vivo = false }
+  }, [])
+  if (!config) return <div className="trier-api-box"><small className="hint">Verificando a conexão com a Cielo…</small></div>
+  if (config.indisponivel) return null
+  const mostrarFormulario = !config.configurada || editando
+  const preenchido = form.merchantCode.trim() || form.clientId.trim() || form.clientSecret.trim() || form.hmacChave.trim() || certificado || chavePrivada
+  const mudouAmbiente = form.ambiente !== config.ambiente
+  const campo = (nome) => (event) => setForm((atual) => ({ ...atual, [nome]: event.target.value }))
+  const limpar = () => { setForm({ ambiente: config.ambiente ?? 1, merchantCode: '', clientId: '', clientSecret: '', hmacChave: '' }); setCertificado(null); setChavePrivada(null) }
+
+  async function escolherArquivo(evento, definir) {
+    const arquivo = evento.target.files?.[0]
+    evento.target.value = ''
+    if (!arquivo) return
+    try { definir({ nome: arquivo.name, texto: await lerArquivoDeCertificado(arquivo) }); setMensagem(null) }
+    catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+  }
+
+  async function salvar() {
+    setOcupado(true)
+    setMensagem(null)
+    setTeste(null)
+    try {
+      const dados = {}
+      for (const nome of ['merchantCode', 'clientId', 'clientSecret', 'hmacChave']) if (form[nome].trim()) dados[nome] = form[nome].trim()
+      if (certificado) dados.certificado = certificado.texto
+      if (chavePrivada) dados.chavePrivada = chavePrivada.texto
+      if (mudouAmbiente) dados.ambiente = form.ambiente
+      const novo = await salvarCieloApi(dados)
+      setConfig(novo)
+      limpar()
+      setEditando(!novo.configurada)
+      setMensagem({ tipo: 'ok', texto: novo.configurada ? 'Dados da Cielo guardados, cifrados, no servidor. Toque em "Testar conexão".' : `Guardado. Ainda falta: ${novo.faltando.join(', ')}.` })
+    } catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+    finally { setOcupado(false) }
+  }
+
+  async function testar() {
+    setOcupado(true)
+    setMensagem(null)
+    setTeste(null)
+    try { setTeste(await testarCieloApi()) }
+    catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+    finally { setOcupado(false) }
+  }
+
+  async function desconectar() {
+    if (!window.confirm('Remover os dados da Cielo (certificado, chaves e credenciais) deste servidor? Será preciso informá-los de novo.')) return
+    setOcupado(true)
+    try { await removerCieloApi(); setConfig(await obterCieloApi()); setMensagem(null); setTeste(null); setEditando(false); limpar() }
+    catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
+    finally { setOcupado(false) }
+  }
+
+  const cert = config.certificado
+  const situacaoCert = !cert?.cadastrado ? null : cert.situacao === 'vencido' ? 'vencido' : cert.situacao === 'vencendo' ? `vence em ${cert.diasParaVencer} dia(s)` : `válido até ${new Date(cert.validoAte).toLocaleDateString('pt-BR')}`
+  return <div className="trier-api-box">
+    <small className="hint"><b>Conexão com a Cielo (Extrato Eletrônico)</b> — para buscar as vendas da maquininha sem importar o relatório</small>
+    {config.configurada && !editando && <small className="hint">Conectada · Matriz terminada em {config.merchantCodeFinal} · Client ID terminado em {config.clientIdFinal} · certificado {situacaoCert}{config.ambiente === 2 ? ' · SANDBOX (testes)' : ''}</small>}
+    {!config.configurada && <small className="hint">Ainda falta: {config.faltando.join(', ')}.</small>}
+    {mostrarFormulario && <>
+      <div className="trier-api-fields">
+        <label>Matriz de Extrato<input type="text" inputMode="numeric" autoComplete="off" value={form.merchantCode} onChange={campo('merchantCode')} placeholder={config.merchantCodeFinal ? `mantém o atual (final ${config.merchantCodeFinal})` : 'número mostrado no Site Cielo'} disabled={ocupado} /></label>
+        <label>Ambiente<select value={form.ambiente} onChange={(event) => setForm((atual) => ({ ...atual, ambiente: Number(event.target.value) }))} disabled={ocupado}><option value={1}>Produção</option><option value={2}>Sandbox (testes)</option></select></label>
+      </div>
+      <div className="trier-api-fields">
+        <label>Client ID<input type="text" autoComplete="off" spellCheck="false" value={form.clientId} onChange={campo('clientId')} placeholder={config.clientIdFinal ? `mantém o atual (final ${config.clientIdFinal})` : ''} disabled={ocupado} /></label>
+        <label>Client Secret<input type="password" autoComplete="new-password" value={form.clientSecret} onChange={campo('clientSecret')} placeholder={config.faltando?.includes('Client Secret') ? '' : 'mantém o atual'} disabled={ocupado} /></label>
+        <label>Chave HMAC<input type="password" autoComplete="new-password" value={form.hmacChave} onChange={campo('hmacChave')} placeholder={config.hmacConfigurada ? 'mantém a atual' : ''} disabled={ocupado} /></label>
+      </div>
+      <div className="trier-api-fields">
+        <input ref={inputCert} className="hidden" type="file" accept=".cer,.crt,.pem,.der" onChange={(event) => escolherArquivo(event, setCertificado)} />
+        <input ref={inputChave} className="hidden" type="file" accept=".key,.pem" onChange={(event) => escolherArquivo(event, setChavePrivada)} />
+        <button type="button" className="review-button" disabled={ocupado} onClick={() => inputCert.current?.click()}>{certificado ? `✓ ${certificado.nome}` : cert?.cadastrado ? 'Trocar certificado (.cer)' : 'Escolher certificado (.cer)'}</button>
+        <button type="button" className="review-button" disabled={ocupado} onClick={() => inputChave.current?.click()}>{chavePrivada ? `✓ ${chavePrivada.nome}` : config.faltando?.includes('Chave privada (.key)') ? 'Escolher chave privada (.key)' : 'Trocar chave privada (.key)'}</button>
+      </div>
+      <div className="trier-api-fields">
+        <button type="button" className="swap-button" disabled={ocupado || (!preenchido && !mudouAmbiente)} onClick={salvar}>{ocupado ? 'Salvando…' : 'Salvar'}</button>
+        {config.configurada && <button type="button" className="review-button" disabled={ocupado} onClick={() => { setEditando(false); limpar(); setMensagem(null) }}>Cancelar</button>}
+      </div>
+      <small className="hint">Os dados ficam cifrados no servidor e não voltam para a tela. A chave privada (.key) é a gerada junto com o .csr; nunca a envie por e-mail ou chat.</small>
+    </>}
+    {config.configurada && !editando && <div className="trier-api-fields">
+      <button type="button" className="swap-button" disabled={ocupado} onClick={testar}>{ocupado ? 'Testando…' : 'Testar conexão'}</button>
+      <button type="button" className="review-button" disabled={ocupado} onClick={() => { setEditando(true); setForm((atual) => ({ ...atual, ambiente: config.ambiente ?? 1 })); setMensagem(null); setTeste(null) }}>Alterar dados</button>
+    </div>}
+    {(!mostrarFormulario || config.faltando.length < 6) && <small className="hint"><button type="button" className="link-button" onClick={desconectar} disabled={ocupado}>remover os dados da Cielo guardados</button></small>}
+    {teste && <div role="status" className={teste.ok ? 'hint' : 'error-box'}>
+      <b>{teste.ok ? '✓ ' : '✗ '}{teste.mensagem}</b>
+      {teste.etapas.map((etapa) => <div key={etapa.nome}><small>{etapa.ok ? '✓' : '✗'} {etapa.nome}: {etapa.mensagem}</small></div>)}
+    </div>}
+    {mensagem && <small className={mensagem.tipo === 'erro' ? 'error-box' : 'hint'} role={mensagem.tipo === 'erro' ? 'alert' : 'status'}>{mensagem.texto}</small>}
+  </div>
+}
+
 function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownloadOriginal, pixSourceType = 'paggpix', onPixSourceTypeChange, onFetchTrierApi, trierApiBusy, trierApiProgress, onFetchPaggpixApi, paggpixApiBusy, paggpixApiProgress }) {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [detalhesAbertos, setDetalhesAbertos] = useState(false)
@@ -330,6 +444,7 @@ function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownl
         {reviewOpen && <div className="review-box">{file.lines.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}</div>}
       </>}
       {isTrier && onFetchTrierApi && <TrierApiBox onFetch={onFetchTrierApi} busy={trierApiBusy} progress={trierApiProgress} />}
+      {isCielo && temServidor() && <CieloConexaoBox />}
       {isPagPix && !isStone && onFetchPaggpixApi && <PaggpixApiBox onFetch={onFetchPaggpixApi} busy={paggpixApiBusy} progress={paggpixApiProgress} />}
       </div>
     </div>
