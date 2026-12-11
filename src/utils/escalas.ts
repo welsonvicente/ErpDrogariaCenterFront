@@ -40,8 +40,22 @@ export const fmtMinutos = (m: number) => {
 };
 
 /** Mesma conferência do servidor (utils/escalas/modelos.ts): avisa antes de salvar ou gerar. */
+/** Lei do Estágio (11.788/2008, art. 10, II): no máximo 6h por dia e 30h por semana. Igual ao servidor. */
+export const ESTAGIO_MAX_DIA_MIN = 6 * 60;
+export const ESTAGIO_MAX_SEMANA_MIN = 30 * 60;
+
 export function avisosDoModelo(p: { nome: string; modelo: ModeloEscala; cargaSemanalMin: number; diasTrabalhoSemana: number | null }, regras: RegrasTrabalhistas): string[] {
   const avisos: string[] = [];
+  if (p.modelo === 'ESTAGIO') {
+    const diasEst = p.diasTrabalhoSemana ?? 5;
+    if (p.cargaSemanalMin > ESTAGIO_MAX_SEMANA_MIN) {
+      avisos.push(`${p.nome}: estagiário não pode passar de ${fmtMinutos(ESTAGIO_MAX_SEMANA_MIN)} por semana (Lei do Estágio, art. 10); a carga cadastrada é ${fmtMinutos(p.cargaSemanalMin)}.`);
+    }
+    if (p.cargaSemanalMin / diasEst > ESTAGIO_MAX_DIA_MIN) {
+      avisos.push(`${p.nome}: estagiário não pode passar de ${fmtMinutos(ESTAGIO_MAX_DIA_MIN)} por dia (Lei do Estágio, art. 10); ${fmtMinutos(p.cargaSemanalMin)} em ${diasEst} dias dá ${fmtMinutos(p.cargaSemanalMin / diasEst)} por dia.`);
+    }
+    return avisos;
+  }
   if (p.cargaSemanalMin > regras.jornadaMaximaSemanalMin) {
     avisos.push(`${p.nome}: carga de ${fmtMinutos(p.cargaSemanalMin)} por semana passa do limite de ${fmtMinutos(regras.jornadaMaximaSemanalMin)}.`);
   }

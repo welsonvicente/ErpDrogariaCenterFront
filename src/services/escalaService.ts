@@ -1,7 +1,7 @@
 import { api } from './api';
 
 export type Setor = 'BALCAO' | 'WHATSAPP' | 'ENTREGAS';
-export type ModeloEscala = 'CINCO_DOIS' | 'SEIS_UM' | 'DOZE_TRINTA_SEIS' | 'PERSONALIZADO';
+export type ModeloEscala = 'CINCO_DOIS' | 'SEIS_UM' | 'DOZE_TRINTA_SEIS' | 'PERSONALIZADO' | 'ESTAGIO';
 export type TipoDia = 'TRABALHO' | 'FOLGA' | 'AUSENCIA';
 export type StatusEscala = 'RASCUNHO' | 'APROVADA' | 'PUBLICADA' | 'ARQUIVADA';
 export type TipoPeriodo = 'SEMANAL' | 'QUINZENAL' | 'MENSAL' | 'PERSONALIZADO';
@@ -14,7 +14,7 @@ export type StatusCobertura = 'FECHADO' | 'FALTA' | 'MINIMO' | 'ADEQUADA' | 'REF
 export const SETORES: Setor[] = ['BALCAO', 'WHATSAPP', 'ENTREGAS'];
 export const ROTULO_SETOR: Record<Setor, string> = { BALCAO: 'Atendimento presencial', WHATSAPP: 'WhatsApp', ENTREGAS: 'Entregas' };
 export const ROTULO_SETOR_CURTO: Record<Setor, string> = { BALCAO: 'Balcão', WHATSAPP: 'WhatsApp', ENTREGAS: 'Entregas' };
-export const ROTULO_MODELO: Record<ModeloEscala, string> = { CINCO_DOIS: '5x2 (5 dias, 2 folgas)', SEIS_UM: '6x1 (6 dias, 1 folga)', DOZE_TRINTA_SEIS: '12x36', PERSONALIZADO: 'Personalizada' };
+export const ROTULO_MODELO: Record<ModeloEscala, string> = { CINCO_DOIS: '5x2 (5 dias, 2 folgas)', SEIS_UM: '6x1 (6 dias, 1 folga)', DOZE_TRINTA_SEIS: '12x36', PERSONALIZADO: 'Personalizada', ESTAGIO: 'Estágio (até 6h/dia e 30h/semana)' };
 export const MODELOS_ESCOLHA: ModeloEscala[] = ['CINCO_DOIS', 'SEIS_UM', 'DOZE_TRINTA_SEIS'];
 export const ROTULO_STATUS_COLABORADOR: Record<StatusColaborador, string> = { ATIVO: 'Ativo', FERIAS: 'De férias', AFASTADO: 'Afastado', ATESTADO: 'Com atestado' };
 export const ROTULO_STATUS: Record<StatusEscala, string> = { RASCUNHO: 'Rascunho', APROVADA: 'Aprovada', PUBLICADA: 'Publicada', ARQUIVADA: 'Arquivada' };

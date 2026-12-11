@@ -252,6 +252,11 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
                 const m = e.target.value as ModeloEscala;
                 mudar('modelo', m);
                 if (m === 'CINCO_DOIS') setCarga(String((config?.cargaCincoDoisMin ?? 42 * 60) / 60).replace('.', ','));
+                if (m === 'ESTAGIO') {
+                  // padrão do estágio de nível superior/médio: 6h por dia, 5 dias, 30h por semana
+                  setCarga('30');
+                  if (p.diasTrabalhoSemana === null) mudar('diasTrabalhoSemana', 5);
+                }
               }}
             >
               {(Object.keys(ROTULO_MODELO) as ModeloEscala[]).map((m) => (
@@ -266,7 +271,7 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
             <input id="eq-carga" inputMode="decimal" value={carga} onChange={(e) => setCarga(e.target.value)} required readOnly={p.modelo === 'CINCO_DOIS'} />
             {p.modelo === 'CINCO_DOIS' && <small className="es-dica">No 5x2 a carga vem das Regras da loja.</small>}
           </div>
-          {p.modelo === 'PERSONALIZADO' && (
+          {(p.modelo === 'PERSONALIZADO' || p.modelo === 'ESTAGIO') && (
             <div className="field">
               <label htmlFor="eq-dias">Dias de trabalho por semana</label>
               <input id="eq-dias" type="number" min={1} max={7} value={p.diasTrabalhoSemana ?? ''} onChange={(e) => mudar('diasTrabalhoSemana', e.target.value ? Number(e.target.value) : null)} required />
