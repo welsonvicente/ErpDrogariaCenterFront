@@ -1,3 +1,5 @@
+import { parseCieloEdiArquivos } from './cieloEdi.js'
+
 export const OPERADORES = {
   1: 'WELSON VICENTE DA SILVA',
   3: 'Rinaldo Ramos da Silva',
@@ -827,6 +829,17 @@ export async function parseCieloFile(file) {
     if (rows.length) return rows
   }
   throw new Error('Nao encontrei as colunas da Cielo (data da venda, valor bruto, status da venda) nesta planilha.')
+}
+
+/**
+ * Arquivos do Extrato Eletrônico (EDI) da Cielo, .TXT: CIELO03 (cartão) e CIELO16 (Pix), um ou vários dias de uma vez.
+ * Devolve as linhas no mesmo formato do relatório de vendas e o que foi ignorado (ajustes, devoluções), para avisar a pessoa.
+ */
+export async function parseCieloEdiFiles(files) {
+  const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, texto: new TextDecoder('windows-1252').decode(await file.arrayBuffer()) })))
+  const { rows, ignorados } = parseCieloEdiArquivos(arquivos)
+  if (!rows.length) throw new Error('Os arquivos da Cielo não trazem nenhuma venda.')
+  return { rows, ignorados }
 }
 
 export function parseFechamentoLines(lines) {

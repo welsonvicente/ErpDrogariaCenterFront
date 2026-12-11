@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buscarRecebimentosPaggpixApi, buscarVendasTrierApi, clearReconciliationSession, deleteOriginalFile, downloadOriginalFile, lerArquivoDeCertificado, listOriginalFiles, loadReconciliationSession, marcaConhecida, marcaDoServidor, modoDeArmazenamento, obterCieloApi, obterPaggpixApi, removerCieloApi, removerPaggpixApi, saveReconciliationSession, salvarCieloApi, salvarPaggpixApi, temServidor, testarCieloApi, testarPaggpixApi, uploadOriginalFile } from './armazenamento.js'
 import {
-  diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines, parsePaggpixApi,
+  diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloEdiFiles, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines, parsePaggpixApi,
   parsePagPixSpreadsheet, parseStoneLines, parseTrierApi, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, rotuloDoStatus, STATUS_LABEL,
 } from './reconciliation.js'
 
@@ -423,20 +423,20 @@ function FileSlot({ sourceKey, source, file, onFile, onDelete, original, onDownl
   const acceptedFiles = isPagPix
     ? isStone ? '.pdf,application/pdf' : '.pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     : isTrier ? '.xls,.xlsx,.pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf'
-      : isCielo ? '.csv,.xlsx,.xls,.pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf' : '.pdf,application/pdf'
-  const uploadLabel = isPagPix ? isStone ? 'Enviar extrato Stone em PDF' : 'Enviar PaggPix em XLSX ou PDF' : isTrier ? 'Enviar planilha XLS/XLSX ou PDF' : isCielo ? 'Enviar CSV, XLSX ou PDF' : 'Enviar PDF'
+      : isCielo ? '.txt,.csv,.xlsx,.xls,.pdf,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf' : '.pdf,application/pdf'
+  const uploadLabel = isPagPix ? isStone ? 'Enviar extrato Stone em PDF' : 'Enviar PaggPix em XLSX ou PDF' : isTrier ? 'Enviar planilha XLS/XLSX ou PDF' : isCielo ? 'Enviar TXT do Extrato, CSV, XLSX ou PDF' : 'Enviar PDF'
   const title = isPagPix ? isStone ? 'Extrato do banco Stone' : 'Relatório Detalhado PaggPix' : source.title
   return <article className="upload-card">
     <div className={`upload-accent ${source.color}`} />
     <div className="upload-card-body">
       <div className="upload-meta"><span className="upload-step">{source.step}</span><h2 title={title}>{title}</h2><span className={file ? 'upload-state loaded' : 'upload-state'}>{file ? 'Carregado' : source.badge}</span></div>
-      <input ref={input} className="hidden" type="file" accept={acceptedFiles} onChange={(event) => onFile(event.target.files?.[0])} />
+      <input ref={input} className="hidden" type="file" accept={acceptedFiles} multiple={isCielo} onChange={(event) => { onFile(isCielo ? [...(event.target.files ?? [])] : event.target.files?.[0]); event.target.value = '' }} />
       {!file ? <button className="dropzone" onClick={() => input.current?.click()}><span className="dropzone-icon">＋</span><span>{uploadLabel}</span><small>Toque para selecionar o arquivo</small></button> : <div className="loaded-file">
         <span className="loaded-file-icon">✓</span><b className="truncate">{file.fileName}</b><span className="loaded-file-summary"><small>{file.rows.length} linhas</small><strong>{formatMoney(importedReportTotal(sourceKey, file))}</strong></span>
       </div>}
       <button type="button" className="card-details-toggle" aria-expanded={detalhesAbertos} onClick={() => setDetalhesAbertos((aberto) => !aberto)}>{detalhesAbertos ? 'Ocultar detalhes ▴' : 'Mostrar detalhes ▾'}</button>
       <div className="card-details" hidden={!detalhesAbertos}>
-      <p className="hint">{isPagPix ? isStone ? 'Entradas PIX creditadas na conta Stone — PDF' : 'Recebimentos PIX com horário, canal e operador — XLSX (recomendado) ou PDF' : isTrier ? `${source.hint} — planilha XLS/XLSX (recomendado) ou PDF` : isCielo ? `${source.hint} — CSV ou XLSX (recomendado) ou PDF` : source.hint}</p>
+      <p className="hint">{isPagPix ? isStone ? 'Entradas PIX creditadas na conta Stone — PDF' : 'Recebimentos PIX com horário, canal e operador — XLSX (recomendado) ou PDF' : isTrier ? `${source.hint} — planilha XLS/XLSX (recomendado) ou PDF` : isCielo ? `${source.hint} — arquivos CIELO03 (cartão) e CIELO16 (Pix) do Extrato Eletrônico, .TXT (pode escolher vários de uma vez); ou CSV/XLSX/PDF` : source.hint}</p>
       {isPagPix && <div className="pix-source-switch" role="group" aria-label="Fonte dos recebimentos PIX"><button type="button" className={!isStone ? 'active' : ''} aria-pressed={!isStone} onClick={() => onPixSourceTypeChange?.('paggpix')}>PaggPix</button><button type="button" className={isStone ? 'active' : ''} aria-pressed={isStone} onClick={() => onPixSourceTypeChange?.('stone')}>Banco Stone</button></div>}
       {file && <>
         <div className="file-actions"><button className="swap-button" onClick={() => input.current?.click()}>Trocar arquivo</button><button className="review-button" onClick={() => setReviewOpen(!reviewOpen)}>{reviewOpen ? 'Ocultar linhas' : 'Revisar extração'}</button>{original && <button className="review-button" onClick={() => onDownloadOriginal?.(sourceKey)} title={`Baixar o arquivo original: ${original.nome}`}>⬇ Original</button>}<button className="delete-file-button" onClick={() => onDelete?.(sourceKey)}>Apagar</button></div>
@@ -1704,23 +1704,33 @@ export default function App() {
     if (!erroTrier && !erroPaggpix) setHistoryMessage('Vendas do Trier e PIX do PaggPix atualizados direto das integrações.')
   }
 
-  async function handleFile(key, file, reportType = pixSourceType) {
+  async function handleFile(key, selecionado, reportType = pixSourceType) {
+    // O cartão da Cielo aceita vários arquivos .TXT do Extrato Eletrônico (um por dia); os demais, um arquivo só.
+    const arquivos = (Array.isArray(selecionado) ? selecionado : [selecionado]).filter(Boolean)
+    const file = arquivos[0]
     if (!file) return
+    const isCieloEdi = key === 'cielo' && arquivos.every((arquivo) => /\.txt$/i.test(arquivo.name))
     setError('')
     try {
       const isPagPixSpreadsheet = key === 'pagpix' && reportType !== 'stone' && /\.xlsx$/i.test(file.name)
       const isTrierSpreadsheet = key === 'trier' && /\.xlsx?$/i.test(file.name)
       const isCieloTable = key === 'cielo' && /\.(csv|xlsx?)$/i.test(file.name)
-      const spreadsheetRows = isPagPixSpreadsheet
-        ? await parsePagPixSpreadsheet(file)
-        : isTrierSpreadsheet ? await parseTrierSpreadsheet(file) : isCieloTable ? await parseCieloFile(file) : null
+      let cieloEdi = null
+      if (isCieloEdi) cieloEdi = await parseCieloEdiFiles(arquivos)
+      const spreadsheetRows = cieloEdi
+        ? cieloEdi.rows
+        : isPagPixSpreadsheet
+          ? await parsePagPixSpreadsheet(file)
+          : isTrierSpreadsheet ? await parseTrierSpreadsheet(file) : isCieloTable ? await parseCieloFile(file) : null
       const lines = spreadsheetRows ? spreadsheetRows.map((row) => row.raw) : await extractPdfLines(file)
       const detectedStone = key === 'pagpix' && !spreadsheetRows && (reportType === 'stone' || lines.some((line) => /Extrato de conta corrente/i.test(line)) && lines.some((line) => /Stone Institui[cç][aã]o de Pagamento/i.test(line)))
       const rows = spreadsheetRows ?? (key === 'trier' ? parseTrierLines(lines) : key === 'pagpix' ? detectedStone ? parseStoneLines(lines) : parsePagPixLines(lines) : key === 'cielo' ? parseCieloLines(lines) : key === 'fechamento' ? parseFechamentoLines(lines) : [])
       const normalizedReportType = key === 'pagpix' ? detectedStone ? 'stone' : 'paggpix' : undefined
       if (key === 'pagpix') setPixSourceType(normalizedReportType)
-      setFiles((previous) => ({ ...previous, [key]: { fileName: file.name, lines, rows, ...(normalizedReportType ? { reportType: normalizedReportType } : {}) } }))
-      if (lines.length) sendOriginal(key, file)
+      const fileName = arquivos.length > 1 ? `${arquivos.length} arquivos do Extrato Eletrônico` : file.name
+      setFiles((previous) => ({ ...previous, [key]: { fileName, lines, rows, ...(normalizedReportType ? { reportType: normalizedReportType } : {}) } }))
+      // Vários arquivos viram uma única fonte; o "arquivo original" guardado no banco é um só, então só é guardado quando há um.
+      if (lines.length && arquivos.length === 1) sendOriginal(key, file)
       setOutput(null)
       // A manual decision belongs to the exact set of imported reports. When
       // any source is replaced, start the review links from a clean state.
@@ -1731,6 +1741,7 @@ export default function App() {
       setInvestigatingCase(null)
       if (key === 'trier') setDiscountAudit(null)
       if (!lines.length) setError(`Não consegui extrair nenhum texto de “${file.name}”. Se for um PDF escaneado (imagem), será necessário OCR.`)
+      else if (cieloEdi && Object.keys(cieloEdi.ignorados).length) setHistoryMessage(`Cielo: li ${rows.length} vendas. Não entraram: ${Object.entries(cieloEdi.ignorados).map(([motivo, quantidade]) => `${quantidade} ${motivo}`).join('; ')}.`)
       else if (key !== 'fechamento' && !rows.length) setError(`Li ${lines.length} linhas de “${file.name}”, mas não reconheci registros no formato esperado. Abra “Ver linhas extraídas” para revisar o conteúdo.`)
     } catch (exception) { setError(`Não consegui ler “${file.name}”. Confira se é um arquivo válido (planilha, CSV ou PDF com texto). Detalhe: ${exception.message || exception}`) }
   }
