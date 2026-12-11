@@ -9,6 +9,8 @@ export interface UsuarioSessao {
   icone?: string;
   /** Já definiu o PIN próprio que libera o painel (ver backend Usuario.pinForte). */
   pinForte?: boolean;
+  /** Ferramentas do painel que a pessoa pode abrir (o backend é quem decide; isto só filtra menu e telas). */
+  modulos?: string[];
 }
 
 export interface Organizacao {
@@ -26,6 +28,10 @@ export interface Funcionario {
   icone: string;
   perfil: PerfilUsuario;
   ativo: boolean;
+  /** Lista gravada pelo Administrador; null = padrão do papel (gerente vê tudo, funcionário nada). Só vem na lista completa. */
+  permissoes?: string[] | null;
+  /** Ferramentas que a pessoa de fato abre (resultado de papel + permissoes). */
+  modulos?: string[];
 
   criadoEm: string;
   atualizadoEm: string;

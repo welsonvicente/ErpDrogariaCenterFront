@@ -146,7 +146,7 @@ function App() {
           <Route
             path="gerente"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="GASTOS">
                 <ManagerDashboardPage />
               </ProtectedRoute>
             }
@@ -154,7 +154,7 @@ function App() {
           <Route
             path="gerente/funcionarios"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="FUNCIONARIOS">
                 <ManagerFuncionariosPage />
               </ProtectedRoute>
             }
@@ -162,7 +162,7 @@ function App() {
           <Route
             path="gerente/categorias"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="GASTOS">
                 <ManagerCategoriesPage />
               </ProtectedRoute>
             }
@@ -171,7 +171,7 @@ function App() {
           <Route
             path="gerente/preco-de-venda"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="PRECO_VENDA">
                 <ManagerPrecoVendaPage />
               </ProtectedRoute>
             }
@@ -180,7 +180,7 @@ function App() {
           <Route
             path="gerente/calendario-compras"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="CALENDARIO_COMPRAS">
                 <ManagerCalendarioComprasPage />
               </ProtectedRoute>
             }
@@ -189,7 +189,7 @@ function App() {
           <Route
             path="gerente/estoque"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="ESTOQUE">
                 <EstoqueLayout />
               </ProtectedRoute>
             }
@@ -209,7 +209,7 @@ function App() {
           <Route
             path="gerente/fiscal"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="FISCAL">
                 <FiscalLayout />
               </ProtectedRoute>
             }
@@ -227,7 +227,7 @@ function App() {
           <Route
             path="gerente/ponto"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="PONTO">
                 <ManagerPontoPage />
               </ProtectedRoute>
             }
@@ -236,7 +236,7 @@ function App() {
           <Route
             path="gerente/escalas"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="ESCALAS">
                 <ManagerEscalasPage />
               </ProtectedRoute>
             }
@@ -245,7 +245,7 @@ function App() {
           <Route
             path="gerente/conciliador"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="CONCILIADOR">
                 <ManagerConciliadorPage />
               </ProtectedRoute>
             }
@@ -254,7 +254,7 @@ function App() {
           <Route
             path="gerente/critica-pedido"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="CRITICA_PEDIDO">
                 <ManagerCriticaPedidoPage />
               </ProtectedRoute>
             }
@@ -262,7 +262,7 @@ function App() {
           <Route
             path="gerente/auditoria"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute modulo="AUDITORIA">
                 <ManagerAuditoriaPage />
               </ProtectedRoute>
             }

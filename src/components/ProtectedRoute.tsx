@@ -2,22 +2,30 @@ import type { ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { lerSessao } from '../services/api';
+import { podeUsarModulo, primeiraTelaDoPainel, temAcessoAoPainel, type ModuloChave } from '../utils/permissoes';
 
 /**
- * Bloqueia o acesso às telas de gerente sem um papel que as permita (escopado à
- * organização atual): ADMIN ou GERENTE — não importa por qual porta a pessoa
- * entrou, se pela tela de senha ou pela rápida do balcão (código+PIN).
+ * Bloqueia o acesso às telas do painel sem a ferramenta que as libera (escopado à
+ * organização atual). O ADMIN abre tudo; gerente e funcionário abrem o que o ADMIN
+ * liberou pra eles — não importa por qual porta entraram, se pela tela de senha ou
+ * pela rápida do balcão (código+PIN). Sem `modulo`, basta ter alguma ferramenta.
  *
  * Isto é só a porta da interface — quem autoriza de verdade é o backend, que
- * reconfere a permissão no banco a cada requisição (`requireGerente`). Mexer no
+ * reconfere a permissão no banco a cada requisição (`requireModulo`). Mexer no
  * localStorage pra forçar a tela a abrir não dá acesso a dado nenhum: as
  * chamadas voltam 403 e a tela fica vazia.
  */
-export function ProtectedRoute({ children }: { children: ReactNode }) {
+export function ProtectedRoute({ children, modulo }: { children: ReactNode; modulo?: ModuloChave }) {
   const { usuario } = useAuth();
   const { orgSlug } = useParams<{ orgSlug: string }>();
 
-  const podeAcessar = usuario?.perfil === 'ADMIN' || usuario?.perfil === 'GERENTE';
+  const podeAcessar = modulo ? podeUsarModulo(usuario, modulo) : temAcessoAoPainel(usuario);
+
+  // Tem painel, mas não esta ferramenta: leva à primeira que ele tem em vez de uma tela vazia de 403.
+  if (!podeAcessar && temAcessoAoPainel(usuario)) {
+    const destino = primeiraTelaDoPainel(orgSlug ?? '', usuario);
+    if (destino) return <Navigate to={destino} replace />;
+  }
 
   if (!podeAcessar) {
     // Quem chegou aqui a partir do painel de funcionário (um gerente que entra

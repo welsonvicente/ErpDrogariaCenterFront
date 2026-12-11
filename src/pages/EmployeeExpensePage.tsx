@@ -11,6 +11,7 @@ import { funcionarioService } from '../services/funcionarioService';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { FORMA_PAGAMENTO_LABEL, type Categoria, type Colega, type Despesa, type FormaPagamento } from '../types';
 import { parseValorBr } from '../utils/money';
+import { temAcessoAoPainel } from '../utils/permissoes';
 
 function todayStr() {
   const d = new Date();
@@ -209,9 +210,9 @@ export function EmployeeExpensePage() {
           <Link className="btn-ghost" to={urlFerramentaFolgas(orgSlug)}>
             📅 Folgas
           </Link>
-          {usuario.perfil !== 'FUNCIONARIO' && (
+          {temAcessoAoPainel(usuario) && (
             <button className="btn-ghost" onClick={handleAbrirPainelGestor}>
-              🔐 Painel do Gerente — Gastos
+              🔐 Painel do Gerente
             </button>
           )}
           <button className="btn-ghost" onClick={() => setTrocandoPin(true)}>
@@ -443,7 +444,7 @@ export function EmployeeExpensePage() {
 
       {trocandoPin && (
         <TrocarPinModal
-          ehGestao={usuario.perfil !== 'FUNCIONARIO'}
+          ehGestao={temAcessoAoPainel(usuario)}
           onClose={() => setTrocandoPin(false)}
           onTrocado={() => {
             setTrocandoPin(false);

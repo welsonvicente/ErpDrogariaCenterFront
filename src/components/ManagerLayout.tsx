@@ -4,6 +4,7 @@ import { BrandLogo } from './BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { lerSessao } from '../services/api';
 import { PERFIL_LABEL, type PerfilUsuario } from '../types';
+import { podeUsarModulo, type ModuloChave } from '../utils/permissoes';
 
 const CHAVE_MENU_RECOLHIDO = 'drogaria:menu:recolhido';
 
@@ -13,6 +14,8 @@ interface ItemMenu {
   para: string;
   /** Casa só o caminho exato — pro Dashboard não ficar ativo nas telas filhas. */
   exato?: boolean;
+  /** Ferramenta que libera o item (ver utils/permissoes). Ausente = qualquer pessoa que chega ao painel. */
+  modulo?: ModuloChave;
   /** Ausente = qualquer pessoa que chega ao painel. */
   somentePara?: PerfilUsuario[];
   /** Abre fora do painel, em outra aba (ferramenta em tela cheia). */
@@ -37,57 +40,57 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
       rotulo: 'Gastos',
       icone: '🧾',
       itens: [
-        { rotulo: 'Dashboard', icone: '📊', para: `${org}/gerente`, exato: true },
-        { rotulo: 'Categorias', icone: '🏷️', para: `${org}/gerente/categorias` },
+        { rotulo: 'Dashboard', icone: '📊', para: `${org}/gerente`, exato: true, modulo: 'GASTOS' },
+        { rotulo: 'Categorias', icone: '🏷️', para: `${org}/gerente/categorias`, modulo: 'GASTOS' },
       ],
     },
     {
       rotulo: 'Gestão',
       icone: '📈',
       itens: [
-        { rotulo: 'Preço de venda', icone: '💲', para: `${org}/gerente/preco-de-venda` },
-        { rotulo: 'Calendário de compras', icone: '🗓️', para: `${org}/gerente/calendario-compras` },
-        { rotulo: 'Crítica de pedido', icone: '🧐', para: `${org}/gerente/critica-pedido` },
-        { rotulo: 'Conciliador Trier', icone: '🏦', para: `${org}/gerente/conciliador` },
+        { rotulo: 'Preço de venda', icone: '💲', para: `${org}/gerente/preco-de-venda`, modulo: 'PRECO_VENDA' },
+        { rotulo: 'Calendário de compras', icone: '🗓️', para: `${org}/gerente/calendario-compras`, modulo: 'CALENDARIO_COMPRAS' },
+        { rotulo: 'Crítica de pedido', icone: '🧐', para: `${org}/gerente/critica-pedido`, modulo: 'CRITICA_PEDIDO' },
+        { rotulo: 'Conciliador Trier', icone: '🏦', para: `${org}/gerente/conciliador`, modulo: 'CONCILIADOR' },
       ],
     },
     {
       rotulo: 'Estoque parado',
       icone: '📦',
       itens: [
-        { rotulo: 'Dashboard', icone: '📊', para: `${org}/gerente/estoque`, exato: true },
-        { rotulo: 'Importar relatório', icone: '📥', para: `${org}/gerente/estoque/importar` },
-        { rotulo: 'Produtos', icone: '🗂️', para: `${org}/gerente/estoque/produtos` },
-        { rotulo: 'Ranking de prioridades', icone: '🏆', para: `${org}/gerente/estoque/ranking` },
-        { rotulo: 'Plano de ação', icone: '✅', para: `${org}/gerente/estoque/plano-de-acao` },
-        { rotulo: 'Laboratórios', icone: '🧪', para: `${org}/gerente/estoque/laboratorios` },
-        { rotulo: 'Fornecedores', icone: '🚚', para: `${org}/gerente/estoque/fornecedores` },
-        { rotulo: 'Simulador de preços', icone: '🧮', para: `${org}/gerente/estoque/simulador` },
-        { rotulo: 'Histórico', icone: '🕘', para: `${org}/gerente/estoque/historico` },
-        { rotulo: 'Configurações', icone: '🎚️', para: `${org}/gerente/estoque/configuracoes` },
+        { rotulo: 'Dashboard', icone: '📊', para: `${org}/gerente/estoque`, exato: true, modulo: 'ESTOQUE' },
+        { rotulo: 'Importar relatório', icone: '📥', para: `${org}/gerente/estoque/importar`, modulo: 'ESTOQUE' },
+        { rotulo: 'Produtos', icone: '🗂️', para: `${org}/gerente/estoque/produtos`, modulo: 'ESTOQUE' },
+        { rotulo: 'Ranking de prioridades', icone: '🏆', para: `${org}/gerente/estoque/ranking`, modulo: 'ESTOQUE' },
+        { rotulo: 'Plano de ação', icone: '✅', para: `${org}/gerente/estoque/plano-de-acao`, modulo: 'ESTOQUE' },
+        { rotulo: 'Laboratórios', icone: '🧪', para: `${org}/gerente/estoque/laboratorios`, modulo: 'ESTOQUE' },
+        { rotulo: 'Fornecedores', icone: '🚚', para: `${org}/gerente/estoque/fornecedores`, modulo: 'ESTOQUE' },
+        { rotulo: 'Simulador de preços', icone: '🧮', para: `${org}/gerente/estoque/simulador`, modulo: 'ESTOQUE' },
+        { rotulo: 'Histórico', icone: '🕘', para: `${org}/gerente/estoque/historico`, modulo: 'ESTOQUE' },
+        { rotulo: 'Configurações', icone: '🎚️', para: `${org}/gerente/estoque/configuracoes`, modulo: 'ESTOQUE' },
       ],
     },
     {
       rotulo: 'Monitor Fiscal',
       icone: '📑',
       itens: [
-        { rotulo: 'Visão geral', icone: '📊', para: `${org}/gerente/fiscal`, exato: true },
-        { rotulo: 'Notas fiscais', icone: '🧾', para: `${org}/gerente/fiscal/notas` },
-        { rotulo: 'Fornecedores', icone: '🚚', para: `${org}/gerente/fiscal/fornecedores` },
-        { rotulo: 'Manifestação', icone: '✍️', para: `${org}/gerente/fiscal/manifestacao` },
-        { rotulo: 'Envios por e-mail', icone: '✉️', para: `${org}/gerente/fiscal/emails` },
-        { rotulo: 'Certificado digital', icone: '🔐', para: `${org}/gerente/fiscal/certificado` },
-        { rotulo: 'Configurações', icone: '🎚️', para: `${org}/gerente/fiscal/configuracoes` },
-        { rotulo: 'Logs e diagnóstico', icone: '🩺', para: `${org}/gerente/fiscal/logs` },
+        { rotulo: 'Visão geral', icone: '📊', para: `${org}/gerente/fiscal`, exato: true, modulo: 'FISCAL' },
+        { rotulo: 'Notas fiscais', icone: '🧾', para: `${org}/gerente/fiscal/notas`, modulo: 'FISCAL' },
+        { rotulo: 'Fornecedores', icone: '🚚', para: `${org}/gerente/fiscal/fornecedores`, modulo: 'FISCAL' },
+        { rotulo: 'Manifestação', icone: '✍️', para: `${org}/gerente/fiscal/manifestacao`, modulo: 'FISCAL' },
+        { rotulo: 'Envios por e-mail', icone: '✉️', para: `${org}/gerente/fiscal/emails`, modulo: 'FISCAL' },
+        { rotulo: 'Certificado digital', icone: '🔐', para: `${org}/gerente/fiscal/certificado`, modulo: 'FISCAL' },
+        { rotulo: 'Configurações', icone: '🎚️', para: `${org}/gerente/fiscal/configuracoes`, modulo: 'FISCAL' },
+        { rotulo: 'Logs e diagnóstico', icone: '🩺', para: `${org}/gerente/fiscal/logs`, modulo: 'FISCAL' },
       ],
     },
     {
       rotulo: 'Equipe',
       icone: '👥',
       itens: [
-        { rotulo: 'Funcionários', icone: '🧑‍💼', para: `${org}/gerente/funcionarios` },
-        { rotulo: 'Ponto', icone: '⏱️', para: `${org}/gerente/ponto` },
-        { rotulo: 'Escalas', icone: '🗓️', para: `${org}/gerente/escalas` },
+        { rotulo: 'Funcionários', icone: '🧑‍💼', para: `${org}/gerente/funcionarios`, modulo: 'FUNCIONARIOS' },
+        { rotulo: 'Ponto', icone: '⏱️', para: `${org}/gerente/ponto`, modulo: 'PONTO' },
+        { rotulo: 'Escalas', icone: '🗓️', para: `${org}/gerente/escalas`, modulo: 'ESCALAS' },
       ],
     },
     {
@@ -107,7 +110,7 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
       rotulo: 'Organização',
       icone: '🏢',
       itens: [
-        { rotulo: 'Auditoria', icone: '🔎', para: `${org}/gerente/auditoria` },
+        { rotulo: 'Auditoria', icone: '🔎', para: `${org}/gerente/auditoria`, modulo: 'AUDITORIA' },
         { rotulo: 'Configurações', icone: '⚙️', para: `${org}/configuracoes` },
       ],
     },
@@ -195,7 +198,8 @@ export function ManagerLayout({ children }: { children: ReactNode }) {
     setAbertos((atuais) => (atuais.includes(rotulo) ? atuais.filter((r) => r !== rotulo) : [...atuais, rotulo]));
   }
 
-  const podeVer = (item: ItemMenu) => !item.somentePara || (perfil ? item.somentePara.includes(perfil) : false);
+  const podeVer = (item: ItemMenu) =>
+    (!item.somentePara || (perfil ? item.somentePara.includes(perfil) : false)) && (!item.modulo || podeUsarModulo(usuario, item.modulo));
 
   return (
     <div className={`painel${recolhido ? ' painel--recolhido' : ''}${gavetaAberta ? ' painel--gaveta' : ''}`}>

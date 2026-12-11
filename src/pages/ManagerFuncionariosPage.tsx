@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { ManagerLayout } from '../components/ManagerLayout';
+import { PermissoesModal } from '../components/PermissoesModal';
 import { ResetPinModal } from '../components/ResetPinModal';
 import { funcionarioService } from '../services/funcionarioService';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import type { Funcionario, PerfilUsuario } from '../types';
 import { PERFIL_LABEL } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { resumoDeAcesso } from '../utils/permissoes';
 
 /** CRUD de funcionários: nome, código de acesso e PIN (login rápido no balcão). */
 export function ManagerFuncionariosPage() {
@@ -19,6 +21,7 @@ export function ManagerFuncionariosPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [funcionarioParaRedefinirPin, setFuncionarioParaRedefinirPin] = useState<Funcionario | null>(null);
+  const [pessoaParaPermissoes, setPessoaParaPermissoes] = useState<Funcionario | null>(null);
   const { usuario } = useAuth();
   const souAdmin = usuario?.perfil === 'ADMIN';
   const [toast, setToast] = useState('');
@@ -181,6 +184,7 @@ export function ManagerFuncionariosPage() {
                 <th>Código</th>
                 <th>Status</th>
                 <th>Papel</th>
+                <th>Ferramentas</th>
                 <th></th>
               </tr>
             </thead>
@@ -247,6 +251,15 @@ export function ManagerFuncionariosPage() {
                       <span>{PERFIL_LABEL[f.perfil]}</span>
                     )}
                   </td>
+                  <td>
+                    {souAdmin && f.perfil !== 'ADMIN' ? (
+                      <button className="btn-ghost" type="button" title="Escolher quais ferramentas essa pessoa abre" onClick={() => setPessoaParaPermissoes(f)}>
+                        {resumoDeAcesso(f.perfil, f.permissoes)} ✏️
+                      </button>
+                    ) : (
+                      <span>{resumoDeAcesso(f.perfil, f.permissoes)}</span>
+                    )}
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       <button className="btn-ghost" type="button" onClick={() => setFuncionarioParaRedefinirPin(f)}>
@@ -277,6 +290,18 @@ export function ManagerFuncionariosPage() {
           </table>
         </div>
       </div>
+
+      {pessoaParaPermissoes && (
+        <PermissoesModal
+          pessoa={pessoaParaPermissoes}
+          onClose={() => setPessoaParaPermissoes(null)}
+          onSaved={(atualizado) => {
+            setPessoaParaPermissoes(null);
+            setToast(`Ferramentas de ${atualizado.nome}: ${resumoDeAcesso(atualizado.perfil, atualizado.permissoes)}.`);
+            reload();
+          }}
+        />
+      )}
 
       {funcionarioParaRedefinirPin && (
         <ResetPinModal

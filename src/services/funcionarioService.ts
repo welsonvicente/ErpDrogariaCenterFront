@@ -27,6 +27,12 @@ export const funcionarioService = {
     return data;
   },
 
+  /** Só o ADMIN: define as ferramentas liberadas. `null` volta ao padrão do papel. */
+  async definirPermissoes(id: string, modulos: string[] | null) {
+    const { data } = await api.put<Funcionario>(`/usuarios/${id}/permissoes`, { modulos });
+    return data;
+  },
+
   async deactivate(id: string) {
     await api.delete(`/usuarios/${id}`);
   },
