@@ -283,7 +283,18 @@ textarea.copy{width:100%;height:140px;font-family:var(--f-num);font-size:12px;ba
         <div class="painel-toggle"><button type="button" id="painelRecolher" title="Esconde o painel e deixa a tabela com a largura toda">◀ Recolher painel</button></div>
         <button type="button" class="painel-abrir" id="painelAbrir" title="Mostrar o painel (planilha, mercado, regras)" aria-label="Mostrar o painel lateral"><span class="seta">▶</span><span class="rot">Planilha · mercado · regras</span></button>
         <div class="sec">
-          <h2>1 · Planilha do Trier</h2>
+          <h2>1 · Produtos do Trier</h2>
+          <div id="trierApi" hidden>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">
+              <span class="hint">Busca direto no Trier os produtos com estoque, com custo, preço atual e quantidade vendida. Não precisa baixar nem importar planilha.</span>
+              <div class="row"><label for="trierDias">Vendas dos últimos</label>
+                <select id="trierDias"><option value="90">90 dias</option><option value="60">60 dias</option><option value="30">30 dias</option><option value="0">Não ler vendas (mais rápido)</option></select>
+              </div>
+              <button type="button" class="primary" id="btnTrierApi">Buscar do Trier</button>
+              <div class="status" id="trierApiInfo"></div>
+            </div>
+            <p class="hint" style="text-align:center;margin:0 0 8px">ou importe uma planilha:</p>
+          </div>
           <label class="drop" id="drop">
             <strong>Arraste aqui ou toque para escolher</strong>
             <span class="hint">.xlsx, .xls ou .csv com código, EAN, descrição, grupo, custo e preço atual.</span>
@@ -1731,6 +1742,62 @@ function setPainelRecolhido(rec){$("gridMain").classList.toggle("painel-recolhid
 $("painelRecolher").onclick=()=>setPainelRecolhido(true);
 $("painelAbrir").onclick=()=>setPainelRecolhido(false);
 if(lsGet("pdv_painel_recolhido"))setPainelRecolhido(true);
+/* ================= Busca direto na API do Trier (via servidor do PharmaMind) ================= */
+/* Só dentro do PharmaMind: usa a sessão do gerente (mesmo site, iframe). Sem sessão, o bloco nem aparece. */
+function trierCred(){
+  try{const s=JSON.parse(localStorage.getItem("drogaria:session:gestor")||"null");if(s&&s.token&&s.apiBaseUrl)return {token:s.token,base:String(s.apiBaseUrl).replace(/\/+$/,"")}}catch(e){}
+  return null;
+}
+async function trierChamar(ac,metodo,caminho,corpo){
+  const r=await fetch(ac.base+"/estoque/trier/preco-venda"+caminho,{method:metodo,headers:Object.assign({Authorization:"Bearer "+ac.token},corpo?{"Content-Type":"application/json"}:{}),body:corpo?JSON.stringify(corpo):undefined});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){
+    let msg=r.status===401?"Sua sessão expirou. Entre no PharmaMind de novo.":r.status===403?"Só gerente ou administrador pode buscar no Trier.":(j&&(j.message||j.error))||"Não consegui falar com o servidor ("+r.status+").";
+    if(/^Configure/.test(msg))msg+=" Faça isso em Estoque parado → Importar → Sincronizar direto do Trier.";
+    const e=new Error(msg);e.status=r.status;throw e;
+  }
+  return j;
+}
+function aplicarListaTrier(lista){
+  const dias=lista.diasVendas;
+  const H=["Código","Código de barras","Descrição","Grupo","Fabricante","Custo","Preço de venda",dias>0?"Qtd. vendida ("+dias+" dias)":"Qtd. vendida","Estoque"];
+  const rows=lista.produtos.map(p=>[p.codigo,p.ean,p.descricao,p.grupo,p.fabricante,p.custo==null?"":p.custo,p.preco==null?"":p.preco,p.vendas==null?"":p.vendas,p.estoque]);
+  // Preços digitados à mão sobrevivem a uma nova busca do Trier (a chave é o código); uma planilha de outra origem começa limpa.
+  const mesmaOrigem=!state.isExample&&/^Trier \(API\)/.test(state.fileName||"");
+  state.headers=H;state.rows=rows;
+  state.map={codigo:0,ean:1,descricao:2,categoria:3,fabricante:4,custo:5,preco:6,pmc:-1,vendas:dias>0?7:-1};
+  state.isExample=false;state.fileName="Trier (API) · "+new Date(lista.geradaEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+  if(!mesmaOrigem)state.overrides={};
+  state.limit=200;
+  if(MKT.isExample){MKT={byEan:new Map(),byCod:new Map(),comps:[],file:"",isExample:false};renderMkt()}
+  autoCatMap();renderAll();saveTrier();
+}
+async function buscarDoTrier(){
+  const ac=trierCred(),btn=$("btnTrierApi"),info=$("trierApiInfo");
+  if(!ac){toast("Entre no PharmaMind para buscar direto do Trier.");return}
+  btn.disabled=true;info.className="status";info.textContent="Começando…";
+  try{
+    try{await trierChamar(ac,"POST","",{diasVendas:+$("trierDias").value})}
+    catch(e){if(e.status!==409)throw e} // já tinha uma busca rodando: só acompanha
+    let estado;
+    for(let i=0;i<450;i++){ // até ~15 min
+      await new Promise(r=>setTimeout(r,2000));
+      estado=await trierChamar(ac,"GET","");
+      if(estado.situacao==="RODANDO"){info.textContent=(estado.etapa||"Buscando")+" · "+estado.progresso+"%";continue}
+      break;
+    }
+    if(!estado||estado.situacao==="RODANDO")throw new Error("A busca está demorando mais que o normal. Tente de novo em alguns minutos.");
+    if(estado.situacao==="ERRO")throw new Error(estado.erro||"O Trier não respondeu.");
+    const lista=await trierChamar(ac,"GET","/lista");
+    aplicarListaTrier(lista);
+    info.className="status ok";
+    info.innerHTML="<b>"+lista.produtos.length.toLocaleString("pt-BR")+" produtos</b> do Trier ("+lista.comEstoque.toLocaleString("pt-BR")+" com estoque"+(lista.soVendidos?", "+lista.soVendidos.toLocaleString("pt-BR")+" só vendidos":"")+")";
+    toast(lista.produtos.length.toLocaleString("pt-BR")+" produtos buscados do Trier.");
+  }catch(e){console.error(e);info.className="status";info.textContent=e.message||"Não consegui buscar no Trier.";toast(e.message||"Não consegui buscar no Trier.")}
+  finally{btn.disabled=false}
+}
+$("btnTrierApi").onclick=buscarDoTrier;
+$("trierApi").hidden=!trierCred();
 /* ================= Início ================= */
 loadExample();renderAll();
 Promise.all([idbGet("trier"),idbGet("mkt")]).then(([t,m])=>{
