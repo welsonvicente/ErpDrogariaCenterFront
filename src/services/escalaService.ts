@@ -46,6 +46,28 @@ export interface RegrasTrabalhistas {
   maxDiasConsecutivos: number;
   toleranciaCargaMin: number;
 }
+export const VINCULOS = ['CLT', 'ESTAGIO', 'APRENDIZ', 'TEMPORARIO', 'OUTRO'] as const;
+export type Vinculo = (typeof VINCULOS)[number];
+export const ROTULO_VINCULO: Record<Vinculo, string> = { CLT: 'CLT', ESTAGIO: 'Estágio', APRENDIZ: 'Aprendiz', TEMPORARIO: 'Temporário', OUTRO: 'Outro' };
+
+/** Horário em que a pessoa não pode trabalhar (dias vazios = todos os dias). */
+export interface Indisponibilidade {
+  dias: number[];
+  inicio: string;
+  fim: string;
+  motivo?: string | null;
+}
+
+export type StatusVeredito = 'APROVADA' | 'APROVADA_COM_ALERTAS' | 'NAO_APROVADA';
+export interface Veredito {
+  status: StatusVeredito;
+  rotulo: string;
+  explicacao: string;
+  criticos: number;
+  alertas: number;
+  motivos: Array<{ tipo: string; gravidade: 'ERRO' | 'AVISO'; quantidade: number; titulo: string; exemplo: string }>;
+}
+
 export interface ConfigEscala {
   funcionamento: { semana: Faixa[]; domingo: Faixa[] };
   minimos: { semana: MinimosPorSetor; domingo: MinimosPorSetor };
@@ -56,6 +78,8 @@ export interface ConfigEscala {
   modeloPadrao?: ModeloEscala;
   cargaCincoDoisMin?: number;
   garantirCobertura?: boolean;
+  /** Quantos dias para trás o rodízio de domingos e feriados olha (padrão 90). */
+  rodizioJanelaDias?: number;
   /** Dias em que a loja não abre (feriado, obra…). Mudam pelo botão do calendário, não pela tela de Regras. */
   diasFechados?: Array<{ data: string; motivo: string | null }>;
 }
@@ -76,6 +100,16 @@ export interface PerfilEscala {
   substitutoImediato?: boolean;
   /** No domingo e no feriado pode fazer qualquer horário (não segue o horário fixo desses dias). */
   horarioLivreDomingo?: boolean;
+  /** Antes desta data (AAAA-MM-DD) a pessoa não entra na escala. */
+  dataAdmissao?: string | null;
+  vinculo?: Vinculo | null;
+  /** false = nunca escalar aos domingos. */
+  trabalhaDomingo?: boolean;
+  /** false = nunca escalar em feriados. */
+  trabalhaFeriado?: boolean;
+  indisponibilidades?: Indisponibilidade[];
+  /** Hora fixa de início do intervalo nos dias comuns (HH:MM). */
+  intervaloInicioFixo?: string | null;
   ativo: boolean;
   observacoes: string | null;
   status: StatusColaborador;
@@ -237,6 +271,7 @@ export interface DetalheEscala {
   colaboradores: ResumoColaborador[];
   conflitos: Conflito[];
   resumoConflitos: { erros: number; avisos: number; infos: number };
+  veredito: Veredito;
   cobertura: CoberturaDia[];
   config: ConfigEscala;
 }
@@ -344,6 +379,9 @@ export interface Relatorio {
     folgas: number;
     ausencias: number;
     domingosTrabalhados: number;
+    feriadosTrabalhados: number;
+    /** Domingos e feriados trabalhados na janela do rodízio, ANTES do período. */
+    especiaisNoHistorico: number;
     domingosDeFolga: number;
     comoSubstituto: number;
     comoReforco: number;

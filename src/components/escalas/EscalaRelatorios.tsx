@@ -154,6 +154,7 @@ export function EscalaRelatorios() {
                   <th className="num">Folgas</th>
                   <th className="num">Ausências</th>
                   <th className="num">Domingos (trab./folga)</th>
+                  <th className="num" title="Domingos e feriados trabalhados no período e nos dias anteriores que o rodízio considera">Dom. + feriados (período / histórico)</th>
                   <th className="num">Substituto</th>
                   <th className="num">Reforço</th>
                 </tr>
@@ -172,6 +173,9 @@ export function EscalaRelatorios() {
                     <td className="num">{c.ausencias}</td>
                     <td className="num">
                       {c.domingosTrabalhados} / {c.domingosDeFolga}
+                    </td>
+                    <td className="num">
+                      {c.domingosTrabalhados + (c.feriadosTrabalhados ?? 0)} / {c.especiaisNoHistorico ?? 0}
                     </td>
                     <td className="num">{c.comoSubstituto}</td>
                     <td className="num">{c.comoReforco}</td>

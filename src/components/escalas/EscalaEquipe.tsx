@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { Ausencia, ColaboradorEscala, ConfigEscala, ModeloEscala, PerfilEscala, Setor, StatusColaborador } from '../../services/escalaService';
-import { DIAS_SEMANA, ROTULO_AUSENCIA, ROTULO_MODELO, ROTULO_SETOR_CURTO, ROTULO_STATUS_COLABORADOR, SETORES, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
+import type { Ausencia, ColaboradorEscala, ConfigEscala, Indisponibilidade, ModeloEscala, PerfilEscala, Setor, StatusColaborador, Vinculo } from '../../services/escalaService';
+import { DIAS_SEMANA, ROTULO_AUSENCIA, ROTULO_MODELO, ROTULO_SETOR_CURTO, ROTULO_STATUS_COLABORADOR, ROTULO_VINCULO, SETORES, VINCULOS, escalaService, mensagemDeErroEscala } from '../../services/escalaService';
 import { avisosDoModelo, cargaDoModelo, fmtMinutos, hojeISO } from '../../utils/escalas';
 import { AgendaColaborador } from './AgendaColaborador';
 import { AusenciasModal } from './AusenciasModal';
@@ -22,6 +22,12 @@ export const PERFIL_INICIAL: PerfilEscala = {
   substitutoAtivo: false,
   substitutoImediato: false,
   horarioLivreDomingo: false,
+  dataAdmissao: null,
+  vinculo: null,
+  trabalhaDomingo: true,
+  trabalhaFeriado: true,
+  indisponibilidades: [],
+  intervaloInicioFixo: null,
   ativo: true,
   observacoes: null,
   status: 'ATIVO',
@@ -335,6 +341,91 @@ function ModalPerfil({ colab, config, onFechar, onSalvo }: { colab: ColaboradorE
             <small>Se marcado, o gerador não aplica o horário fixo de domingo/feriado a esta pessoa: ela pode entrar e sair em qualquer horário dentro do funcionamento da loja.</small>
           </span>
         </label>
+
+        <fieldset className="es-restricoes" style={{ border: '1px solid var(--line, #d8e2df)', borderRadius: 8, padding: '10px 12px', margin: '12px 0' }}>
+          <legend style={{ padding: '0 6px', fontWeight: 600 }}>Restrições e particularidades</legend>
+          <div className="es-linha">
+            <div className="field">
+              <label htmlFor="eq-vinculo">Vínculo</label>
+              <select id="eq-vinculo" value={p.vinculo ?? ''} onChange={(e) => mudar('vinculo', e.target.value === '' ? null : (e.target.value as Vinculo))}>
+                <option value="">Não informado</option>
+                {VINCULOS.map((v) => (
+                  <option key={v} value={v}>
+                    {ROTULO_VINCULO[v]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="eq-adm">Data de admissão</label>
+              <input id="eq-adm" type="date" value={p.dataAdmissao ?? ''} onChange={(e) => mudar('dataAdmissao', e.target.value === '' ? null : e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="eq-almoco">Almoço começa às (opcional)</label>
+              <input id="eq-almoco" type="time" value={p.intervaloInicioFixo ?? ''} onChange={(e) => mudar('intervaloInicioFixo', e.target.value === '' ? null : e.target.value)} />
+            </div>
+          </div>
+          {p.vinculo === 'ESTAGIO' && p.modelo !== 'ESTAGIO' && <p className="es-erro">Vínculo de estágio: troque o modelo de escala para “Estágio” para aplicar o limite de 6h/dia e 30h/semana.</p>}
+          {p.vinculo === 'APRENDIZ' && <p className="es-dica">Aprendiz (Lei 10.097/2000): em geral até 6h por dia (8h só com ensino fundamental completo), sem hora extra e sem trabalho noturno. Confira com o contador e ajuste a carga acima.</p>}
+          <p className="es-dica">Antes da data de admissão a pessoa não entra na escala. Para “não pode trabalhar em certo dia da semana”, use os dias de folga fixos acima.</p>
+
+          <label className="es-check">
+            <input type="checkbox" checked={p.trabalhaDomingo !== false} onChange={(e) => mudar('trabalhaDomingo', e.target.checked)} />
+            <span>
+              Pode trabalhar aos domingos
+              <small>Desmarcado, o gerador nunca escala esta pessoa no domingo, e ela sai da conta do rodízio.</small>
+            </span>
+          </label>
+          <label className="es-check">
+            <input type="checkbox" checked={p.trabalhaFeriado !== false} onChange={(e) => mudar('trabalhaFeriado', e.target.checked)} />
+            <span>
+              Pode trabalhar em feriados
+              <small>Desmarcado, ela fica de folga nos feriados nacionais em que a loja abre.</small>
+            </span>
+          </label>
+
+          <div className="field">
+            <label>Horários em que NÃO tem disponibilidade</label>
+            {(p.indisponibilidades ?? []).map((ind, i) => {
+              const trocar = (parcial: Partial<Indisponibilidade>) => mudar('indisponibilidades', (p.indisponibilidades ?? []).map((x, j) => (j === i ? { ...x, ...parcial } : x)));
+              return (
+                <div key={i} style={{ border: '1px dashed var(--line, #d8e2df)', borderRadius: 6, padding: 8, marginBottom: 8 }}>
+                  <div className="es-dias-sel">
+                    {DIAS_SEMANA.map((d, di) => (
+                      <label key={d} className={ind.dias.includes(di) ? 'ativo' : ''}>
+                        <input type="checkbox" checked={ind.dias.includes(di)} onChange={() => trocar({ dias: alternar(ind.dias, di).sort() })} />
+                        {d}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="es-linha" style={{ marginTop: 6 }}>
+                    <div className="field">
+                      <label htmlFor={`eq-ind-i-${i}`}>Das</label>
+                      <input id={`eq-ind-i-${i}`} type="time" value={ind.inicio} onChange={(e) => trocar({ inicio: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`eq-ind-f-${i}`}>Até</label>
+                      <input id={`eq-ind-f-${i}`} type="time" value={ind.fim} onChange={(e) => trocar({ fim: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`eq-ind-m-${i}`}>Motivo (opcional)</label>
+                      <input id={`eq-ind-m-${i}`} value={ind.motivo ?? ''} maxLength={120} onChange={(e) => trocar({ motivo: e.target.value })} placeholder="Faculdade, curso…" />
+                    </div>
+                    <button type="button" className="btn-ghost" onClick={() => mudar('indisponibilidades', (p.indisponibilidades ?? []).filter((_, j) => j !== i))}>
+                      Remover
+                    </button>
+                  </div>
+                  {ind.dias.length === 0 && <p className="es-dica">Nenhum dia marcado = vale para todos os dias.</p>}
+                </div>
+              );
+            })}
+            <button type="button" className="btn-ghost" onClick={() => mudar('indisponibilidades', [...(p.indisponibilidades ?? []), { dias: [], inicio: '07:00', fim: '09:00', motivo: '' }])}>
+              + Adicionar horário indisponível
+            </button>
+            <p className="es-dica">O gerador não escala a pessoa nesses horários; se não sobrar nenhum horário possível no dia, ela fica de folga com a observação, sem inventar disponibilidade.</p>
+          </div>
+        </fieldset>
+
 
         {p.setorPrincipal === 'BALCAO' && (
           <>

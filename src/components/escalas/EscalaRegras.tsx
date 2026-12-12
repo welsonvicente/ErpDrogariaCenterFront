@@ -155,6 +155,12 @@ export function EscalaRegras({ onMudou }: { onMudou: () => void }) {
         </span>
       </label>
 
+      <div className="field" style={{ maxWidth: 360 }}>
+        <label htmlFor="rg-rodizio">Rodízio de domingos e feriados: olhar quantos dias para trás?</label>
+        <input id="rg-rodizio" type="number" min={14} max={365} step={1} value={cfg.rodizioJanelaDias ?? 90} onChange={(e) => setCfg({ ...cfg, rodizioJanelaDias: Math.max(14, Math.min(365, Number(e.target.value) || 90)) })} />
+        <small className="es-dica">Ao gerar, quem trabalhou mais domingos e feriados nesse período recebe a folga dos próximos. Domingo e feriado contam juntos. Padrão: 90 dias.</small>
+      </div>
+
       <GradeMinimos titulo="Mínimo de pessoas por setor — segunda a sábado" faixas={cfg.funcionamento.semana} minimos={cfg.minimos.semana} onChange={(m) => setCfg({ ...cfg, minimos: { ...cfg.minimos, semana: m } })} />
       <GradeMinimos titulo="Mínimo de pessoas por setor — domingo" faixas={cfg.funcionamento.domingo} minimos={cfg.minimos.domingo} onChange={(m) => setCfg({ ...cfg, minimos: { ...cfg.minimos, domingo: m } })} />
 

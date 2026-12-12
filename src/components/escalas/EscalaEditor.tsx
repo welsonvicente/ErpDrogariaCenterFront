@@ -44,6 +44,7 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState('');
   const [publicar, setPublicar] = useState<{ conflitos: Conflito[] } | null>(null);
+  const [justificativa, setJustificativa] = useState('');
   const [duplicar, setDuplicar] = useState(false);
   const [regerar, setRegerar] = useState(false);
   const [excluir, setExcluir] = useState(false);
@@ -117,13 +118,14 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
     setAviso(`Loja ${fechando ? 'fechada' : 'reaberta'} em ${fmtDataCompleta(data)}. ${resumoDaReorganizacao(r)}`);
   }
 
-  async function tentarPublicar(confirmar: boolean) {
+  async function tentarPublicar(confirmar: boolean, motivo?: string) {
     setOcupado(true);
     setAviso('');
     try {
-      const novo = await escalaService.publicar(id, confirmar);
+      const novo = await escalaService.publicar(id, confirmar, motivo);
       setDet(novo);
       setPublicar(null);
+      setJustificativa('');
       onMudou();
       setAviso('Escala publicada. Os colaboradores já podem ver a escala deles.');
     } catch (e) {
@@ -186,6 +188,11 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
               {fmtDataCompleta(escala.dataInicio)} a {fmtDataCompleta(escala.dataFim)}
             </span>
             <span className="es-selo">versão {escala.versao}</span>
+            {!escala.simulacao && det.veredito && (
+              <span className={`es-selo ${det.veredito.status === 'NAO_APROVADA' ? 'grave' : det.veredito.status === 'APROVADA_COM_ALERTAS' ? 'rascunho' : 'publicada'}`} title={det.veredito.explicacao}>
+                {det.veredito.rotulo}
+              </span>
+            )}
             {escala.publicadaComConflitos && <span className="es-selo grave">publicada com conflitos</span>}
             {resumoConflitos.erros > 0 && <span className="es-selo grave">{resumoConflitos.erros} grave(s)</span>}
             {resumoConflitos.avisos > 0 && <span className="es-selo rascunho">{resumoConflitos.avisos} atenção</span>}
@@ -314,13 +321,23 @@ export function EscalaEditor({ id, modelos, onVoltar, onMudou, onAbrir }: Props)
               <strong>Esta escala tem {publicar.conflitos.filter((c) => c.gravidade === 'ERRO').length} conflito(s) grave(s).</strong> Publicar mesmo assim mostra a escala para todos e fica registrado que foi publicada com conflitos.
             </p>
           </div>
+          {det.veredito && (
+            <p className="es-dica" style={{ marginTop: 8 }}>
+              <strong>{det.veredito.rotulo}.</strong> {det.veredito.explicacao}
+            </p>
+          )}
           <ListaDeConflitos conflitos={publicar.conflitos.filter((c) => c.gravidade === 'ERRO')} limite={25} />
           {publicar.conflitos.filter((c) => c.gravidade === 'ERRO').length > 25 && <p className="es-dica">Mostrando os 25 primeiros. Veja todos na aba “Conflitos”.</p>}
+          <div className="field" style={{ marginTop: 12 }}>
+            <label htmlFor="pub-motivo">Justificativa (obrigatória para publicar com conflito grave)</label>
+            <textarea id="pub-motivo" rows={3} maxLength={300} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} placeholder="Ex.: férias coletivas, equipe reduzida; cobertura será reforçada pelo gerente." />
+            <small className="es-dica">{justificativa.trim().length < 10 ? 'Escreva ao menos 10 caracteres. A justificativa fica registrada no histórico da escala.' : 'Fica registrada no histórico da escala.'}</small>
+          </div>
           <div className="es-modal-acoes">
             <button type="button" className="btn-ghost" onClick={() => setPublicar(null)}>
               Voltar e corrigir
             </button>
-            <button type="button" className="btn-primary" disabled={ocupado} onClick={() => tentarPublicar(true)}>
+            <button type="button" className="btn-primary" disabled={ocupado || justificativa.trim().length < 10} onClick={() => tentarPublicar(true, justificativa.trim())}>
               Publicar mesmo assim
             </button>
           </div>
