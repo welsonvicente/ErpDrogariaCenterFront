@@ -842,6 +842,23 @@ export async function parseCieloEdiFiles(files) {
   return { rows, ignorados }
 }
 
+/**
+ * Arquivos que vieram direto da API da Cielo. Eles são pedidos com alguns dias de folga, então aqui ficam só as vendas
+ * feitas em `de`..`ate` (aaaa-mm-dd), e são listados os dias que ficaram sem nenhuma venda.
+ */
+export function parseCieloApi(arquivos, de, ate) {
+  const { rows } = parseCieloEdiArquivos(arquivos ?? [])
+  const iso = (row) => row.data.split('/').reverse().join('-')
+  const doPeriodo = rows.filter((row) => iso(row) >= de && iso(row) <= ate)
+  const comVenda = new Set(doPeriodo.map(iso))
+  const diasSemVendas = []
+  for (let instante = Date.parse(`${de}T12:00:00Z`); instante <= Date.parse(`${ate}T12:00:00Z`); instante += 86_400_000) {
+    const dia = new Date(instante).toISOString().slice(0, 10)
+    if (!comVenda.has(dia)) diasSemVendas.push(dia)
+  }
+  return { rows: doPeriodo, diasSemVendas }
+}
+
 export function parseFechamentoLines(lines) {
   const periodLine = lines.find((line) => /PER[IÍ]ODO/i.test(line) && DATE_RE.test(line))
   const reportDate = periodLine?.match(DATE_RE)?.[1] ?? lines.find((line) => DATE_RE.test(line))?.match(DATE_RE)?.[1] ?? ''

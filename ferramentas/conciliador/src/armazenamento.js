@@ -207,6 +207,8 @@ export const salvarCieloApi = (dados) => chamarCielo('', { method: 'PUT', ...jso
 export const removerCieloApi = () => chamarCielo('', { method: 'DELETE' })
 /** Testa o que está salvo: certificado + credenciais (token) e depois a chave HMAC (pedido de links). */
 export const testarCieloApi = () => chamarCielo('/testar', { method: 'POST' })
+/** Arquivos de vendas (cartão e Pix) da Cielo que cobrem os dias `de`..`ate` (aaaa-mm-dd, no máximo 14 dias). */
+export const buscarVendasCieloApi = (de, ate) => chamarCielo(`/vendas?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`)
 
 /**
  * Lê o arquivo que a Cielo devolveu (.cer) ou o .key. Texto PEM vai como está; o .cer binário (DER) vai em base64.
