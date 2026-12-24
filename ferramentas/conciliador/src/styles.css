@@ -1073,6 +1073,8 @@
 
 /* Totais por fonte: são só três cartões, então a letra pode ser maior que a dos cartões de resultado. */
 .source-totals .financial-totals-heading p { font-size: 12px; }
+.source-totals .financial-totals-heading { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.source-totals .source-totals-toggle { flex: 0 0 auto; width: auto; min-height: 34px; padding: 6px 14px; font-size: 12px; }
 .source-totals .financial-totals-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 .source-totals .financial-totals-grid article { justify-content: flex-start; padding: 14px; }
 .source-totals .financial-totals-grid small { font-size: 11px; }

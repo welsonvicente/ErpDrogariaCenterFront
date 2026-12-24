@@ -795,18 +795,19 @@ function SavedReportsPanel({ files, savedAt, savedBy, mode, conflict, onKeepMine
 
 /** "Encontrei R$ X de vendas na Cielo no dia tal, líquido R$ Y": o que cada fonte trouxe, antes do cruzamento. */
 function SourceTotals({ resumo, nomeDoPix }) {
+  const [aberto, setAberto] = useState(false) // começa fechado: só abre quem quer conferir
   const { trier, pagpix, cielo } = resumo
   if (!trier && !pagpix && !cielo) return null
   const liquido = (fonte) => fonte.liquido === null
     ? <span>Líquido não informado neste relatório — busque de novo pela integração ou envie o arquivo outra vez.</span>
     : <span><b>Líquido {formatMoney(fonte.liquido)}</b> · taxa {formatMoney(fonte.taxa)}</span>
   return <section className="financial-totals source-totals" aria-label="Totais por fonte">
-    <div className="financial-totals-heading"><div><span className="section-kicker">O que foi encontrado</span><h3>Totais por fonte</h3><p>Soma de cada relatório na data escolhida. O filtro de colaborador não muda estes valores.</p></div></div>
-    <div className="financial-totals-grid">
+    <div className="financial-totals-heading"><div><span className="section-kicker">O que foi encontrado</span><h3>Totais por fonte</h3>{aberto && <p>Soma de cada relatório na data escolhida. O filtro de colaborador não muda estes valores.</p>}</div><button type="button" className="review-button source-totals-toggle no-print" aria-expanded={aberto} onClick={() => setAberto((atual) => !atual)}>{aberto ? 'Ocultar valores ▴' : 'Mostrar valores ▾'}</button></div>
+    {aberto && <div className="financial-totals-grid">
       {trier && <article><small>Vendas na Trier · {trier.periodo}</small><strong>{formatMoney(trier.total)}</strong><span>{trier.quantidade} {trier.quantidade === 1 ? 'venda' : 'vendas'}, todas as formas de pagamento</span><span>Pix {formatMoney(trier.pix)} · cartão {formatMoney(trier.cartao)} · dinheiro e outros {formatMoney(trier.outros)}</span>{trier.quantidadeDevolucoes > 0 && <span>Devoluções: {formatMoney(trier.devolucoes)} ({trier.quantidadeDevolucoes}), não descontadas acima</span>}</article>}
       {pagpix && <article className="success"><small>Recebido no {nomeDoPix} · {pagpix.periodo}</small><strong>{formatMoney(pagpix.bruto)}</strong>{liquido(pagpix)}<span>{pagpix.quantidade} {pagpix.quantidade === 1 ? 'recebimento' : 'recebimentos'}</span></article>}
       {cielo && <article className="success"><small>Vendas na Cielo · {cielo.periodo}</small><strong>{formatMoney(cielo.bruto)}</strong>{liquido(cielo)}<span>{cielo.quantidade} {cielo.quantidade === 1 ? 'venda' : 'vendas'}: cartão {formatMoney(cielo.cartao)} ({cielo.quantidadeCartao}) · Pix {formatMoney(cielo.pix)} ({cielo.quantidadePix})</span></article>}
-    </div>
+    </div>}
   </section>
 }
 
