@@ -1070,3 +1070,12 @@
 .card-details[hidden] { display: none; }
 .card-details > .hint:first-child { margin-top: 0; }
 .card-details > .trier-api-box:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+
+/* Totais por fonte: são só três cartões, então a letra pode ser maior que a dos cartões de resultado. */
+.source-totals .financial-totals-heading p { font-size: 12px; }
+.source-totals .financial-totals-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.source-totals .financial-totals-grid article { justify-content: flex-start; padding: 14px; }
+.source-totals .financial-totals-grid small { font-size: 11px; }
+.source-totals .financial-totals-grid strong { font-size: 26px; }
+.source-totals .financial-totals-grid span { font-size: 12.5px; line-height: 1.5; }
+.source-totals .financial-totals-grid span b { font-size: 15px; }

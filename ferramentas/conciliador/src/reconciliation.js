@@ -681,6 +681,7 @@ export async function parsePagPixSpreadsheet(file) {
     const type = readSpreadsheetCell(row.getCell(columns[headers.type]))
     const operator = readSpreadsheetCell(row.getCell(columns[headers.operator]))
     const status = readSpreadsheetCell(row.getCell(columns[headers.status])).toUpperCase()
+    const liquido = columns['valor recebido'] ? parseSpreadsheetNumber(row.getCell(columns['valor recebido'])) : null
     rows.push({
       ...dateTime,
       operador: findOperadorCode(operator),
@@ -688,6 +689,7 @@ export async function parsePagPixSpreadsheet(file) {
       tipo: /^delivery$/i.test(type) ? 'Delivery' : /^balc[a-z]+o$/i.test(type) ? 'Balcao' : type,
       status,
       valor,
+      ...(liquido === null ? {} : { valorLiquido: liquido }),
       raw: `${dateTime.data}, ${dateTime.hora} ${type} ${operator} ${status} R$ ${valor.toFixed(2)}`,
     })
   }
@@ -710,6 +712,7 @@ export function parsePaggpixApi(recebimentos) {
         semCanal: true,
         status: 'PAGO',
         valor,
+        ...(item.valorLiquido == null ? {} : { valorLiquido: Number(item.valorLiquido) }),
         pixId: String(item.pixId ?? ''),
         raw: `${data}, ${hora} PIX PaggPix (API) R$ ${Number.isFinite(valor) ? valor.toFixed(2) : item.valor}${item.pixId ? ` ${item.pixId}` : ''}`,
       }
@@ -777,7 +780,7 @@ export function parseCieloTable(values) {
   if (headerIndex < 0) return []
   const header = values[headerIndex]
   const col = Object.fromEntries(Object.entries({
-    date: 'data da venda', time: 'hora da venda', form: 'forma de pagamento', brand: 'bandeira', gross: 'valor bruto', status: 'status da venda',
+    date: 'data da venda', time: 'hora da venda', form: 'forma de pagamento', brand: 'bandeira', gross: 'valor bruto', net: 'valor liquido', status: 'status da venda',
     entry: 'tipo de lancamento', nsu: 'nsu doc', auth: 'codigo de autorizacao', pix: 'id pix',
   }).map(([key, label]) => [key, find(header, label)]))
   const text = (row, key) => (col[key] >= 0 ? String(row[col[key]] ?? '').trim() : '')
@@ -787,6 +790,7 @@ export function parseCieloTable(values) {
     const valor = parseLooseNumber(text(row, 'gross'))
     if (!data || valor === null) return []
     const hora = TIME_RE.exec(text(row, 'time'))?.[1] ?? ''
+    const liquido = text(row, 'net') ? parseLooseNumber(text(row, 'net')) : null
     const form = text(row, 'form')
     const entry = text(row, 'entry')
     const brand = text(row, 'brand')
@@ -798,6 +802,7 @@ export function parseCieloTable(values) {
     const installments = /(\d{1,2})\s*x\b/i.exec(form)?.[1]
     return [{
       data, hora, valor,
+      ...(liquido === null ? {} : { valorLiquido: liquido }),
       forma: isPix ? 'PIX' : 'CARTAO',
       tipo: isPix ? 'PIX' : /d[eé]bito/i.test(`${form} ${entry}`) ? 'Débito' : /cr[eé]dito/i.test(`${form} ${entry}`) ? 'Crédito' : '',
       bandeira: isPix ? 'PIX' : brand.toUpperCase(),
@@ -857,6 +862,55 @@ export function parseCieloApi(arquivos, de, ate) {
     if (!comVenda.has(dia)) diasSemVendas.push(dia)
   }
   return { rows: doPeriodo, diasSemVendas }
+}
+
+const centavosDe = (valor) => Math.round(Number(valor || 0) * 100)
+const periodoDe = (rows) => {
+  const ordem = (data) => data.split('/').reverse().join('')
+  const datas = [...new Set(rows.map((row) => row.data).filter(Boolean))].sort((a, b) => ordem(a).localeCompare(ordem(b)))
+  return datas.length > 1 ? `${datas[0]} a ${datas.at(-1)}` : datas[0] ?? ''
+}
+const somar = (rows, campo = 'valor') => rows.reduce((total, row) => total + centavosDe(row[campo]), 0) / 100
+
+/** Bruto, líquido e taxa de uma fonte de recebimentos. O líquido só aparece se TODAS as linhas o informarem. */
+function totaisDeRecebimentos(rows, statusValido) {
+  const validos = rows.filter((row) => !row.status || row.status === statusValido)
+  if (!validos.length) return null
+  const bruto = somar(validos)
+  const liquido = validos.every((row) => Number.isFinite(row.valorLiquido)) ? somar(validos, 'valorLiquido') : null
+  const pix = validos.filter((row) => row.forma === 'PIX')
+  const cartao = validos.filter((row) => row.forma === 'CARTAO')
+  return {
+    periodo: periodoDe(validos), quantidade: validos.length, bruto, liquido,
+    taxa: liquido === null ? null : (centavosDe(bruto) - centavosDe(liquido)) / 100,
+    pix: somar(pix), quantidadePix: pix.length, cartao: somar(cartao), quantidadeCartao: cartao.length,
+  }
+}
+
+/**
+ * Quanto cada fonte trouxe, antes de qualquer cruzamento: as vendas da Trier (todas as formas de pagamento, com as
+ * devoluções à parte) e o bruto/líquido do PaggPix (ou Stone) e da Cielo. `dataIncluida` é o filtro de data da tela.
+ */
+export function resumoPorFonte(files, dataIncluida = () => true) {
+  const doFiltro = (chave) => (files?.[chave]?.rows ?? []).filter((row) => dataIncluida(row.data))
+  const trier = doFiltro('trier')
+  const vendas = trier.filter((row) => !row.isDev)
+  const devolucoes = trier.filter((row) => row.isDev)
+  const porForma = { PIX: 0, CARTAO: 0, outros: 0 }
+  for (const venda of vendas) {
+    // venda paga em mais de uma forma: cada parte vai para a sua
+    const partes = venda.paymentBreakdown?.length ? venda.paymentBreakdown : [{ forma: venda.forma, valor: venda.valor }]
+    for (const parte of partes) porForma[parte.forma === 'PIX' || parte.forma === 'CARTAO' ? parte.forma : 'outros'] += centavosDe(parte.valor)
+  }
+  return {
+    trier: trier.length ? {
+      periodo: periodoDe(trier), quantidade: vendas.length, total: somar(vendas),
+      pix: porForma.PIX / 100, cartao: porForma.CARTAO / 100, outros: porForma.outros / 100,
+      quantidadeDevolucoes: devolucoes.length, devolucoes: Math.abs(somar(devolucoes)),
+    } : null,
+    pagpix: totaisDeRecebimentos(doFiltro('pagpix'), 'PAGO'),
+    cielo: totaisDeRecebimentos(doFiltro('cielo'), 'APROVADA'),
+  }
 }
 
 export function parseFechamentoLines(lines) {
