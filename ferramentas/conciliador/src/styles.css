@@ -1084,3 +1084,7 @@
 
 .recuperar-conciliacoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 14px 18px; border: 1px solid #e3b341; border-radius: 14px; background: #fff8e6; }
 .recuperar-conciliacoes p { margin: 4px 0 0; font-size: 13px; }
+.manual-tab-note { margin: 0 0 10px; font-size: 12px; color: #5b6b5f; }
+.chosen-receipts { display: flex; min-width: 200px; flex-direction: column; gap: 3px; font-weight: 700; }
+.chosen-receipts small { font-weight: 500; color: #6b7a6f; }
+.tab-list { flex-wrap: wrap; }

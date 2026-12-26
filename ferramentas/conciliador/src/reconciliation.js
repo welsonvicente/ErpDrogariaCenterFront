@@ -1141,6 +1141,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
         fonte: 'Devolução Trier',
         returnedSale,
         returnMatch: true,
+        returnMatchCreatedAt: returnPair.createdAt,
         returnMatchSaleKey: returnPair.saleKey,
         returnMatchReturnSaleKey: returnPair.returnSaleKey,
         motivo: `Venda vinculada manualmente à devolução ${returnedSale.numero}`,
@@ -1237,6 +1238,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
           recebimentos: receipts,
           diff,
           manualMatch: true,
+          manualMatchCreatedAt: pair.createdAt,
           manualMatchGroupId: groupId,
           manualMatchSaleKey: saleKeys[0],
           manualMatchSaleKeys: saleKeys,
@@ -1261,7 +1263,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
   // Resolve todas as disputas entre vendas e recebimentos em conjunto. O fluxo
   // maximo evita perder conciliacoes e o menor custo reserva primeiro os pares
   // de valor exato, canal/vendedor compativel e horario mais proximo.
-  const assignGlobally = (sales, requireTime) => {
+  const assignGlobally = (sales, requireTime, diferencaExata = null) => {
     const candidates = []
     const receipts = []
     const receiptIndexes = new Map()
@@ -1272,6 +1274,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
         const valueDifference = Math.abs(receipt.valor - sale.valor)
         const timeDifferenceMinutes = Math.abs(receipt.min - sale.min)
         if (!withinValueTolerance(receipt.valor, sale.valor, toleranceValue)) return
+        if (diferencaExata !== null && Math.abs(toCents(receipt.valor) - toCents(sale.valor)) !== diferencaExata) return
         if (requireTime && !receipt.semHorario && timeDifferenceMinutes > toleranceHours * 60) return
         if (!receiptIndexes.has(receipt)) {
           receiptIndexes.set(receipt, receipts.length)
@@ -1417,10 +1420,17 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
     applyConfirmedMatches(resolved)
     resolveDetailedSplitPayments(resolved)
     const eligiblePending = pending.filter((sale) => !sale.splitPayment && !resolved.has(sale.numero) && !manualBySale.has(reconciliationSaleKey(sale)))
-    const timedMatches = assignGlobally(eligiblePending, true)
-    timedMatches.forEach(({ sale, receipt, fonte, expectedType }) => resolved.set(sale.numero, buildMatchedResult(sale, receipt, receipt.fonte || fonte, expectedType)))
-    const fallbackMatches = assignGlobally(eligiblePending.filter((sale) => !resolved.has(sale.numero)), false)
-    fallbackMatches.forEach(({ sale, receipt, fonte, expectedType }) => resolved.set(sale.numero, buildMatchedResult(sale, receipt, receipt.fonte || fonte, expectedType)))
+    // O valor mais próximo sempre ganha: primeiro todos os pares de valor exato, depois os de 1 centavo de diferença,
+    // e assim por diante até a tolerância. O horário só desempata entre pares com a mesma diferença.
+    const diferencas = [...new Set(eligiblePending.flatMap((sale) => getPool(sale).pool
+      .filter((receipt) => withinValueTolerance(receipt.valor, sale.valor, toleranceValue))
+      .map((receipt) => Math.abs(toCents(receipt.valor) - toCents(sale.valor)))))].sort((a, b) => a - b)
+    diferencas.forEach((diferenca) => {
+      for (const exigeHorario of [true, false]) {
+        assignGlobally(eligiblePending.filter((sale) => !resolved.has(sale.numero)), exigeHorario, diferenca)
+          .forEach(({ sale, receipt, fonte, expectedType }) => resolved.set(sale.numero, buildMatchedResult(sale, receipt, receipt.fonte || fonte, expectedType)))
+      }
+    })
     pending.forEach((sale) => {
       if (resolved.has(sale.numero)) return
       const manualPair = manualBySale.get(reconciliationSaleKey(sale))
