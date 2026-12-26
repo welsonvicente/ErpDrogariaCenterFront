@@ -1005,7 +1005,78 @@ function findClosingReceiptSubset(receipts, target, toleranceValue) {
   return best?.items ?? []
 }
 
+// ---- cartão trocado por Pix na maquininha ----
+// O cliente pede cartão e paga no QR Code Pix da Cielo; a Trier fica como cartão. Como venda no cartão não recebe Pix
+// sozinha, esse Pix acabava em outra venda Pix de valor parecido. Aqui ele é só sugerido (e fica reservado) até o
+// analista confirmar ou recusar.
+const TROCA_DIFERENCA_MAXIMA = 0.05
+const TROCA_MINUTOS_ANTES = 10
+/** Um Pix já ligado a uma venda com o valor exato e até este intervalo não é questionado. */
+const TROCA_MINUTOS_PAR_FIRME = 30
+
+function sugerirTrocas({ results, semVenda }, toleranceHours, recusas) {
+  const centavos = (a, b) => Math.round(Math.abs(Number(a) - Number(b)) * 100)
+  const cartoes = results.filter((row) => row.status === 'SEM_RECEBIMENTO' && row.sale && row.sale.forma === 'CARTAO' && !row.sale.splitPayment && !row.manualUnmatch)
+  if (!cartoes.length) return new Map()
+  const pixDaMaquininha = (item) => item?.fonte === 'Cielo' && item.forma === 'PIX'
+  const disponiveis = [
+    ...semVenda.filter(pixDaMaquininha).map((receipt) => ({ receipt, dono: null })),
+    ...results.filter((row) => row.sale?.forma === 'PIX' && !row.manualMatch && !row.sale.splitPayment && pixDaMaquininha(row.recebimento)).map((row) => ({ receipt: row.recebimento, dono: row.sale })),
+  ]
+  const janela = (Number(toleranceHours) || 0) * 60
+  const pares = []
+  for (const { sale } of cartoes) {
+    for (const { receipt, dono } of disponiveis) {
+      const diferenca = centavos(receipt.valor, sale.valor)
+      const minutos = receipt.min - sale.min
+      if (receipt.data !== sale.data || diferenca > TROCA_DIFERENCA_MAXIMA * 100 || !(minutos >= -TROCA_MINUTOS_ANTES && minutos <= janela)) continue
+      if (dono) {
+        const diferencaDoDono = centavos(receipt.valor, dono.valor)
+        const minutosDoDono = Math.abs(receipt.min - dono.min)
+        if (diferencaDoDono === 0 && minutosDoDono <= TROCA_MINUTOS_PAR_FIRME) continue
+        if (!(diferenca < diferencaDoDono || (diferenca === diferencaDoDono && Math.abs(minutos) < minutosDoDono))) continue
+      }
+      const saleKey = reconciliationSaleKey(sale)
+      const receiptKey = reconciliationReceiptKey(receipt)
+      if (recusas.some((recusa) => recusa.saleKey === saleKey && recusa.receiptKey === receiptKey)) continue
+      pares.push({ saleKey, receiptKey, receipt, numero: sale.numero, minutos, diferenca, outraVenda: dono?.numero ?? '' })
+    }
+  }
+  pares.sort((a, b) => a.diferenca - b.diferenca || Math.abs(a.minutos) - Math.abs(b.minutos))
+  const escolhidas = new Map()
+  const usados = new Set()
+  for (const par of pares) {
+    if (escolhidas.has(par.saleKey) || usados.has(par.receiptKey)) continue
+    escolhidas.set(par.saleKey, par)
+    usados.add(par.receiptKey)
+  }
+  return escolhidas
+}
+
 export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches = {}, manualMatches = {}, manualReceipts = {}, splitSuggestionMinutes = 15, returnMatches = {}) {
+  const argumentos = [files, toleranceValue, toleranceHours, manualUnmatches, manualMatches, manualReceipts, splitSuggestionMinutes, returnMatches]
+  const primeira = conciliar(...argumentos, new Set())
+  const recusas = Object.values(manualUnmatches ?? {}).filter((item) => item?.recusaDeTroca)
+  const trocas = sugerirTrocas(primeira, toleranceHours, recusas)
+  if (!trocas.size) return primeira
+
+  // Refaz com os Pix sugeridos fora do pareamento automático, para não irem para outra venda enquanto esperam resposta.
+  const reservados = new Map([...trocas.values()].map((troca) => [troca.receiptKey, troca.numero]))
+  const final = conciliar(...argumentos, reservados)
+  for (const row of final.results) {
+    const troca = row.status === 'SEM_RECEBIMENTO' && row.sale ? trocas.get(reconciliationSaleKey(row.sale)) : null
+    if (!troca) continue
+    row.trocaSugerida = troca
+    row.motivo = `Possível troca de cartão por Pix: há um Pix na Cielo de ${formatMoney(troca.receipt.valor)} às ${troca.receipt.hora}. Confirme antes de conciliar.`
+  }
+  for (const receipt of final.semVenda) {
+    const numero = reservados.get(reconciliationReceiptKey(receipt))
+    if (numero) receipt.reservadoParaTroca = numero
+  }
+  return final
+}
+
+function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manualMatches, manualReceipts, splitSuggestionMinutes, returnMatches, reservados) {
   const trier = files.trier.rows
     .filter((row) => row.valor !== null && row.data)
     .map((row) => ({ ...row, dt: parseDataHora(row.data, row.hora), min: timeToMinutes(row.hora) }))
@@ -1045,7 +1116,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
   const confirmedPairs = Object.values(manualMatches ?? {}).filter((pair) => pairSaleKeys(pair).length && pairReceiptKeys(pair).length)
   const confirmedSaleKeys = new Set(confirmedPairs.flatMap(pairSaleKeys))
   const confirmedReceiptKeys = new Set(confirmedPairs.flatMap(pairReceiptKeys))
-  const manualPairs = Object.values(manualUnmatches ?? {}).filter((pair) => pair?.saleKey && !confirmedSaleKeys.has(pair.saleKey) && pairReceiptKeys(pair).every((key) => !confirmedReceiptKeys.has(key)))
+  const manualPairs = Object.values(manualUnmatches ?? {}).filter((pair) => pair?.saleKey && !pair.recusaDeTroca && !confirmedSaleKeys.has(pair.saleKey) && pairReceiptKeys(pair).every((key) => !confirmedReceiptKeys.has(key)))
   const manualBySale = new Map(manualPairs.map((pair) => [pair.saleKey, pair]))
   const manualByReceipt = new Map(manualPairs.flatMap((pair) => pairReceiptKeys(pair).map((key) => [key, pair])))
   const blockedReceipts = new Set(manualByReceipt.keys())
@@ -1092,7 +1163,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
       const sameSellerOtherChannel = sale.operador
         ? available.filter((item) => item.fonte !== 'Stone' && !canalCompativel(item, expectedType) && item.operador && String(item.operador) === String(sale.operador))
         : []
-      const cieloPix = cieloPool.filter((item) => item.forma === 'PIX' && !item.used && !item.reservedClosing && !blockedReceipts.has(reconciliationReceiptKey(item)) && sameDay(item.dt, sale.dt))
+      const cieloPix = cieloPool.filter((item) => item.forma === 'PIX' && !item.used && !item.reservedClosing && !blockedReceipts.has(reconciliationReceiptKey(item)) && !reservados.has(reconciliationReceiptKey(item)) && sameDay(item.dt, sale.dt))
       return { pool: [...sameChannel, ...sameSellerOtherChannel, ...stone, ...cieloPix], fonte: 'PaggPix, Stone ou Cielo', expectedType }
     }
     if (sale.forma === 'CARTAO') return { pool: cieloPool.filter((item) => item.forma !== 'PIX' && !item.used && !item.reservedClosing && !blockedReceipts.has(reconciliationReceiptKey(item)) && sameDay(item.dt, sale.dt)), fonte: 'Cielo' }

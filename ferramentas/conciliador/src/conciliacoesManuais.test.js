@@ -35,7 +35,7 @@ test('recupera pelo histórico o que foi apagado, inclusive o pagamento informad
     conciliou(trocouParaPix, reciboCielo, '2026-12-26T17:33:00Z'),
     conciliou(trocouParaPix, reciboCielo, '2026-12-25T18:33:00Z'),
   ]
-  assert.equal(situacao(reconcile(relatorios, 2, 2), '309616').status, 'DIVERGENCIA') // o automático pega o Pix errado
+  assert.equal(situacao(reconcile(relatorios, 2, 2), '309616').status, 'SEM_RECEBIMENTO') // sem a decisão manual, o Pix fica reservado como possível troca
   const r = recuperarDoHistorico(historico, vendas, {}, agora)
   assert.equal(r.total, 2)
   assert.deepEqual(r.refazer, [])

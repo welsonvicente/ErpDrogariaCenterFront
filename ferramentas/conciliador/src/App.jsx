@@ -584,6 +584,7 @@ function buildPendingCases(results, noSale, toleranceHours, history = []) {
     if (row.manualUnmatch) issues.push('manual')
     if (row.status === 'SEM_RECEBIMENTO') issues.push('missing-receipt')
     if (row.returnSuggestion) issues.push('possible-return')
+    if (row.trocaSugerida) issues.push('swap')
     if (row.splitPaymentSuggestion || row.sale.splitPayment) issues.push('split-payment')
     if (row.status === 'DIVERGENCIA' && !row.arredondamento) issues.push('value')
     if (row.sugestaoOutroCanal) issues.push('other-channel')
@@ -601,10 +602,10 @@ function buildPendingCases(results, noSale, toleranceHours, history = []) {
       receipt: row.recebimento || manualReceipt || null,
       row,
       value: Number(row.sale.valor || 0),
-      title: row.manualUnmatch ? 'Desconciliado manualmente' : row.returnSuggestion ? 'Possível devolução' : row.sale.splitPayment ? row.status === 'SEM_RECEBIMENTO' ? 'Pagamento misto incompleto' : 'Pagamento misto com divergência' : row.splitPaymentSuggestion ? 'Possível pagamento dividido' : row.sugestaoOutroCanal ? 'Possível PIX de outro canal ou vendedor' : row.status === 'SEM_RECEBIMENTO' ? 'Venda sem recebimento' : row.status === 'DIVERGENCIA' && !row.arredondamento ? 'Diferença de valor' : row.canalDivergente ? 'Canal divergente' : 'Horário fora da tolerância',
+      title: row.manualUnmatch ? 'Desconciliado manualmente' : row.trocaSugerida ? 'Possível troca de cartão por Pix' : row.returnSuggestion ? 'Possível devolução' : row.sale.splitPayment ? row.status === 'SEM_RECEBIMENTO' ? 'Pagamento misto incompleto' : 'Pagamento misto com divergência' : row.splitPaymentSuggestion ? 'Possível pagamento dividido' : row.sugestaoOutroCanal ? 'Possível PIX de outro canal ou vendedor' : row.status === 'SEM_RECEBIMENTO' ? 'Venda sem recebimento' : row.status === 'DIVERGENCIA' && !row.arredondamento ? 'Diferença de valor' : row.canalDivergente ? 'Canal divergente' : 'Horário fora da tolerância',
     })
   })
-  noSale.filter((receipt) => !receipt.manualUnmatch).forEach((receipt, index) => {
+  noSale.filter((receipt) => !receipt.manualUnmatch && !receipt.reservadoParaTroca).forEach((receipt, index) => {
     const splitSuggestion = Boolean(receipt.splitSalesSuggestion)
     cases.push({
       id: `receipt:${reconciliationReceiptKey(receipt)}:${index}`,
@@ -690,12 +691,19 @@ function useReorderableColumns(columns, storageKey) {
     } catch { return [] }
   })
   const columnMap = new Map(columns.map((column) => [column.key, column]))
-  const visibleKeys = [...columnOrder.filter((key) => columnMap.has(key)), ...columns.map((column) => column.key).filter((key) => !columnOrder.includes(key))]
+  // Coluna nova entra no fim; a que pede resposta (destaque) entra logo depois do número, para não ficar fora da tela.
+  const incluirNovas = (ordem) => {
+    const novas = columns.filter((column) => !ordem.includes(column.key))
+    const lista = [...ordem, ...novas.filter((column) => !column.destaque).map((column) => column.key)]
+    lista.splice(lista.indexOf('sale') + 1, 0, ...novas.filter((column) => column.destaque).map((column) => column.key))
+    return lista
+  }
+  const visibleKeys = incluirNovas(columnOrder).filter((key) => columnMap.has(key))
   const orderedColumns = visibleKeys.map((key) => columnMap.get(key))
 
   useEffect(() => {
     const missingKeys = columns.map((column) => column.key).filter((key) => !columnOrder.includes(key))
-    if (missingKeys.length) setColumnOrder((current) => [...current, ...missingKeys.filter((key) => !current.includes(key))])
+    if (missingKeys.length) setColumnOrder(incluirNovas)
   }, [columns.map((column) => column.key).join('|')])
 
   useEffect(() => { window.localStorage.setItem(storageKey, JSON.stringify(columnOrder)) }, [columnOrder, storageKey])
@@ -863,6 +871,17 @@ function ReturnSuggestion({ suggestion, staff, onReview, onConfirm }) {
   </div>
 }
 
+function SwapSuggestion({ suggestion, onConfirm, onReject }) {
+  if (!suggestion?.receipt) return <span>—</span>
+  const quando = suggestion.minutos < 0 ? `${-suggestion.minutos} min antes da venda` : `${suggestion.minutos} min depois da venda`
+  return <div className="return-suggestion">
+    <b>⇄ Cartão trocado por Pix?</b>
+    <span>Pix Cielo · {formatMoney(suggestion.receipt.valor)} · {suggestion.receipt.hora}</span>
+    <small>{quando}{suggestion.outraVenda ? ` · valor parecido com o da venda ${suggestion.outraVenda}` : ''}</small>
+    {(onConfirm || onReject) && <span className="return-suggestion-actions">{onConfirm && <button type="button" onClick={onConfirm}>✓ Confirmar troca</button>}{onReject && <button type="button" onClick={onReject}>Não foi troca</button>}</span>}
+  </div>
+}
+
 function ConfirmedReturn({ row, staff }) {
   if (!row.returnedSale) return <span>—</span>
   return <div className="confirmed-return"><b>✓ Devolução conciliada</b><span>Devolução {row.returnedSale.numero} · {formatMoney(Math.abs(row.returnedSale.valor))}</span><small>{row.returnedSale.data} · {row.returnedSale.hora || 'sem horário'} · {staffNameForRow(row.returnedSale, 'Trier', staff)}</small></div>
@@ -877,7 +896,7 @@ function ReviewEditor({ entry, staff, onSave, onRemove, onClose }) {
   return <div className="review-modal-backdrop no-print" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title"><div className="review-modal-heading"><div><span className="section-kicker">Revisão manual</span><h3 id="review-modal-title">Registrar motivo localizado</h3><p>Essa informação fica salva neste navegador e acompanha as exportações.</p></div><button type="button" onClick={onClose} aria-label="Fechar">×</button></div><form onSubmit={(event) => { event.preventDefault(); onSave(entry.key, { ...marker, markedAt: marker.markedAt || new Date().toISOString(), updatedAt: new Date().toISOString(), staffIds, resolvedTime, note: note.trim() }); onClose() }}><fieldset><legend>Colaboradores envolvidos</legend><div className="review-modal-staff">{selectableStaff.map((person) => <label key={person.id} className={staffIds.includes(person.id) ? 'selected' : ''}><input type="checkbox" checked={staffIds.includes(person.id)} onChange={() => setStaffIds((current) => current.includes(person.id) ? current.filter((id) => id !== person.id) : [...current, person.id])} /><span>{person.name}</span><small>Trier nº {person.trierCode}</small></label>)}</div></fieldset><label>Horário em que o lançamento foi localizado<input type="time" value={resolvedTime} onChange={(event) => setResolvedTime(event.target.value)} /></label><label>Observação<textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: recebimento localizado no fechamento do caixa seguinte; horário informado incorretamente." /></label><div className="review-modal-actions">{entry.marker && <button className="review-reopen" type="button" onClick={() => { onRemove(entry.key); onClose() }}>Reabrir como pendente</button>}<button type="button" onClick={onClose}>Cancelar</button><button className="review-confirm" type="submit">Salvar como revisado</button></div></form></section></div>
 }
 
-function SalesTable({ rows, markers = {}, onSaveMarker, onRemoveMarker, onSetMarkers, markerKind, staff = DEFAULT_STAFF, viewKey = 'vendas', onUnconcile, onRestore, onConfirmReturn, onRestoreReturn }) {
+function SalesTable({ rows, markers = {}, onSaveMarker, onRemoveMarker, onSetMarkers, markerKind, staff = DEFAULT_STAFF, viewKey = 'vendas', onUnconcile, onRestore, onConfirmReturn, onRestoreReturn, onConfirmSwap, onRejectSwap }) {
   const { filters, setFilters, reviewFilter, setReviewFilter, selectedStaff, setSelectedStaff, timeStart, setTimeStart, timeEnd, setTimeEnd, scrollRef, saveScroll, activeFilterCount, clearTableFilters } = usePersistentTableUi(viewKey)
   const [editingReview, setEditingReview] = useState(null)
   const columns = [
@@ -897,6 +916,7 @@ function SalesTable({ rows, markers = {}, onSaveMarker, onRemoveMarker, onSetMar
     { key: 'receivedTime', label: 'Hora receb.', value: (row) => row.recebimento?.hora || '—', render: (row) => row.foraDaJanela ? <span className="out-of-window" title={row.motivo}>⚠ {row.recebimento?.hora} · {row.diferencaMinutos} min</span> : row.recebimento?.hora || '—' },
     { key: 'difference', label: 'Diferença', value: (row) => row.diff !== undefined ? formatMoney(row.diff) : '—' },
     ...(rows.some((row) => row.returnSuggestion) ? [{ key: 'returnSuggestion', label: 'Possível devolução', value: (row) => row.returnSuggestion ? `Verificar devolução ${row.returnSuggestion.closest.numero}` : '—', render: (row) => <ReturnSuggestion suggestion={row.returnSuggestion} staff={staff} onConfirm={row.returnSuggestion && onConfirmReturn ? () => onConfirmReturn(row) : null} onReview={row.returnSuggestion && markerKind ? () => setEditingReview({ key: row.__markerKey, marker: markers[row.__markerKey], defaultTime: row.returnSuggestion.closest.hora || row.sale.hora }) : null} /> }] : []),
+    ...(rows.some((row) => row.trocaSugerida) ? [{ key: 'swapSuggestion', destaque: true, label: 'Troca por Pix', value: (row) => row.trocaSugerida ? `Pix ${row.trocaSugerida.receipt.hora}` : '—', render: (row) => <SwapSuggestion suggestion={row.trocaSugerida} onConfirm={onConfirmSwap ? () => onConfirmSwap(row) : null} onReject={onRejectSwap ? () => onRejectSwap(row) : null} /> }] : []),
     ...(rows.some((row) => row.returnMatch) ? [{ key: 'confirmedReturn', label: 'Devolução vinculada', value: (row) => row.returnedSale ? `Devolução ${row.returnedSale.numero}` : '—', render: (row) => <ConfirmedReturn row={row} staff={staff} /> }] : []),
     { key: 'status', label: 'Status', value: (row) => rotuloDoStatus(row), render: (row) => <StatusPill status={row.status} row={row} /> },
     ...((onUnconcile || onRestore || onRestoreReturn) ? [{ key: 'reconciliationAction', label: 'Ação', filterable: false, value: () => '', render: (row) => <ReconciliationAction row={row} onUnconcile={onUnconcile} onRestore={onRestore} onRestoreReturn={onRestoreReturn} /> }] : []),
@@ -913,7 +933,7 @@ function SalesTable({ rows, markers = {}, onSaveMarker, onRemoveMarker, onSetMar
   })
   if (!rows.length) return <EmptyTable />
   return <>{markerKind && <ReviewToolbar rows={keyedRows} markers={markers} reviewFilter={reviewFilter} onReviewFilter={setReviewFilter} onSetAll={onSetMarkers} staff={staff} selectedStaff={selectedStaff} onSelectedStaff={setSelectedStaff} timeStart={timeStart} timeEnd={timeEnd} onTimeStart={setTimeStart} onTimeEnd={setTimeEnd} />}<div className="table-meta"><div className="filter-result">Exibindo {filteredRows.length} de {rows.length} registro(s). <b>Soma exibida: {formatMoney(filteredRows.reduce((sum, row) => sum + Number(row.sale.valor || 0), 0))}</b>{activeFilterCount > 0 && <span className="active-filter-count">{activeFilterCount} filtro(s) ativo(s)</span>}</div><div className="table-meta-actions no-print">{activeFilterCount > 0 && <button type="button" className="clear-table-filters" onClick={clearTableFilters}>Limpar filtros</button>}<div className="column-order-hint">⠿ Arraste uma coluna ou use as setas para reorganizar</div></div></div><Table scrollRef={scrollRef} onScroll={saveScroll}><thead><tr>{orderedColumns.map((column, index) => <ReorderableColumnHeader key={column.key} column={column} index={index} total={orderedColumns.length} onMove={moveColumn} onShift={shiftColumn} />)}</tr><FilterRow tableId={`sales-filter-${viewKey}`} columns={orderedColumns} rows={keyedRows} filters={filters} onChange={(key, value) => setFilters((current) => ({ ...current, [key]: value }))} /></thead><tbody>
-    {filteredRows.map((row) => { const sale = row.sale; const marker = markers[row.__markerKey]; const rowClass = [row.returnSuggestion ? 'possible-return' : '', sale.splitPayment ? 'split-payment-row' : '', marker ? 'manually-reconciled' : ''].filter(Boolean).join(' '); return <tr className={rowClass} key={row.__markerKey || `${sale.numero}-${row.status}`}>{orderedColumns.map((column) => <td key={column.key}>{column.render ? column.render(row) : column.value(row)}</td>)}</tr> })}
+    {filteredRows.map((row) => { const sale = row.sale; const marker = markers[row.__markerKey]; const rowClass = [row.returnSuggestion || row.trocaSugerida ? 'possible-return' : '', sale.splitPayment ? 'split-payment-row' : '', marker ? 'manually-reconciled' : ''].filter(Boolean).join(' '); return <tr className={rowClass} key={row.__markerKey || `${sale.numero}-${row.status}`}>{orderedColumns.map((column) => <td key={column.key}>{column.render ? column.render(row) : column.value(row)}</td>)}</tr> })}
     {!filteredRows.length && <tr className="empty-row"><td colSpan={orderedColumns.length}>Nenhum registro corresponde aos filtros.</td></tr>}
   </tbody></Table>{editingReview && <ReviewEditor key={editingReview.key} entry={editingReview} staff={staff} onSave={onSaveMarker} onRemove={onRemoveMarker} onClose={() => setEditingReview(null)} />}</>
 }
@@ -985,6 +1005,7 @@ const ISSUE_LABELS = {
   duplicate: 'Possível duplicidade',
   'split-payment': 'Sugestão: pagamento dividido',
   'possible-return': 'Sugestão: possível devolução',
+  swap: 'Sugestão: cartão trocado por Pix',
 }
 
 function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimulateSplitPayments, onOpen }) {
@@ -1055,7 +1076,7 @@ function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimula
 
   return <section className="pending-center">
     <div className="pending-center-hero"><div><span className="section-kicker">Fila de trabalho</span><h3>Central de pendências</h3><p>Comece pelos casos prioritários. Clique em uma ocorrência para comparar os dados lado a lado e registrar a decisão.</p></div><div className="pending-center-kpis"><article><small>Pendências</small><strong>{cases.length}</strong></article><article><small>Valor total em análise</small><strong>{formatMoney(analysisValue)}</strong></article><article className="critical"><small>Prioridade alta</small><strong>{criticalCount}</strong></article><article className="critical"><small>Valor prioridade alta</small><strong>{formatMoney(criticalValue)}</strong></article></div></div>
-    <div className="pending-center-tools no-print"><label className="pending-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar venda, valor, horário, vendedor ou origem" /></label><div className="pending-filter-list">{[['all', 'Todos'], ['unreviewed', 'Ainda não vistos'], ['reviewed', 'Já analisados'], ['critical', 'Prioridade alta'], ['missing-receipt', 'Sem recebimento'], ['possible-return', 'Possível devolução'], ['missing-sale', 'Sem venda'], ['split-payment', 'Agrupar vendas/recebimentos'], ['value', 'Valor'], ['channel', 'Canal divergente'], ['other-channel', 'PIX de outro canal'], ['time', 'Horário distante']].map(([key, label]) => <button type="button" key={key} className={filter === key ? 'active' : ''} onClick={() => key === 'split-payment' ? simulateSplitPayments() : setFilter(key)}>{label}</button>)}</div></div>
+    <div className="pending-center-tools no-print"><label className="pending-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar venda, valor, horário, vendedor ou origem" /></label><div className="pending-filter-list">{[['all', 'Todos'], ['unreviewed', 'Ainda não vistos'], ['reviewed', 'Já analisados'], ['critical', 'Prioridade alta'], ['missing-receipt', 'Sem recebimento'], ['possible-return', 'Possível devolução'], ['swap', 'Troca por Pix'], ['missing-sale', 'Sem venda'], ['split-payment', 'Agrupar vendas/recebimentos'], ['value', 'Valor'], ['channel', 'Canal divergente'], ['other-channel', 'PIX de outro canal'], ['time', 'Horário distante']].map(([key, label]) => <button type="button" key={key} className={filter === key ? 'active' : ''} onClick={() => key === 'split-payment' ? simulateSplitPayments() : setFilter(key)}>{label}</button>)}</div></div>
     <div className="pending-advanced-filters no-print"><label>Mostrar<select value={caseType} onChange={(event) => setCaseType(event.target.value)}><option value="all">Vendas e recebimentos</option><option value="sale">Somente vendas</option><option value="receipt">Somente recebimentos</option></select></label><label>Canal<select value={channel} onChange={(event) => setChannel(event.target.value)}><option value="all">Balcão e Delivery</option><option value="balcao">Somente Balcão</option><option value="delivery">Somente Delivery</option></select></label><label>Origem<select value={source} onChange={(event) => setSource(event.target.value)}><option value="all">PaggPix, Stone e Cielo</option><option value="paggpix">Somente PaggPix</option><option value="stone">Somente Stone</option><option value="cielo">Somente Cielo</option></select></label><label>Horário inicial<input type="time" value={timeStart} onChange={(event) => setTimeStart(event.target.value)} /></label><label>Horário final<input type="time" value={timeEnd} onChange={(event) => setTimeEnd(event.target.value)} /></label><label>Janela da simulação (min)<input type="number" min="1" max="720" step="1" value={splitWindow} onChange={(event) => setSplitWindow(event.target.value)} /></label><button type="button" className="pending-simulate" onClick={simulateSplitPayments}>Simular agrupamentos 1↔2</button><button type="button" onClick={clearFilters}>Limpar filtros</button></div>
     <p className="pending-simulation-note no-print">A simulação considera vendas e recebimentos dentro de {splitSuggestionMinutes} minuto(s). Ela apenas sugere combinações; a conciliação só acontece depois da sua confirmação.</p>
     <div className="pending-filter-result">Exibindo <b>{visibleCases.length}</b> de {cases.length} pendência(s) · Soma exibida: <b>{formatMoney(visibleCases.reduce((sum, item) => sum + Number(item.value || 0), 0))}</b>.</div>
@@ -1065,7 +1086,7 @@ function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimula
   </section>
 }
 
-function InvestigationModal({ entry, files, results, noSale, manualReceipts, toleranceHours, history, staff, onClose, onMatch, onUnconcile, onRestore, onConfirmReturn, onAddNote }) {
+function InvestigationModal({ entry, files, results, noSale, manualReceipts, toleranceHours, history, staff, onClose, onMatch, onUnconcile, onRestore, onConfirmReturn, onAddNote, onConfirmSwap, onRejectSwap }) {
   const [note, setNote] = useState('')
   const [selectedReceiptKeys, setSelectedReceiptKeys] = useState(() => {
     const currentReceipts = entry.row?.recebimentos?.length ? entry.row.recebimentos : entry.row?.recebimento ? [entry.row.recebimento] : []
@@ -1200,6 +1221,7 @@ function InvestigationModal({ entry, files, results, noSale, manualReceipts, tol
         <div className="candidate-panel">
           <div className="candidate-heading"><div><span>{sale ? 'Possíveis recebimentos' : 'Possíveis vendas'}</span><b>{sale ? `${visibleReceiptCandidates.length} de ${receiptCandidates.length}` : `${visibleSaleCandidates.length} de ${saleCandidates.length}`} opção(ões) da mesma data</b></div><small>{sale ? 'Marque dois ou mais recebimentos quando o cliente dividiu o pagamento' : 'Marque duas ou mais vendas quando um recebimento pagou várias compras'}</small></div>
           <div className="group-match-guide"><strong>{sale ? '1 venda + vários recebimentos' : 'Várias vendas + 1 recebimento'}</strong><span>{sale ? 'Selecione, por exemplo, crédito e débito. O total será somado antes da confirmação.' : 'Selecione, por exemplo, duas vendas. O total delas será comparado com este recebimento.'}</span></div>
+          {sale && entry.row?.trocaSugerida && <div className="split-payment-suggestion"><b>⇄ Cartão trocado por Pix?</b><span>A venda está como cartão, sem recebimento, e há um Pix na Cielo de {formatMoney(entry.row.trocaSugerida.receipt.valor)} às {entry.row.trocaSugerida.receipt.hora}. Confirme só se o cliente realmente pagou no Pix da maquininha.</span><button type="button" onClick={() => onConfirmSwap(entry.row)}>✓ Confirmar troca</button><button type="button" onClick={() => onRejectSwap(entry.row)}>Não foi troca</button></div>}
           {sale && entry.row?.returnSuggestion && <div className="split-payment-suggestion return-investigation-suggestion"><b>↩ Verifique uma possível devolução</b><span>A devolução {entry.row.returnSuggestion.closest.numero}, de {formatMoney(Math.abs(entry.row.returnSuggestion.closest.valor))}, foi lançada no mesmo dia pelo mesmo colaborador. O sistema apenas sugere: confirme no relatório antes de conciliar.</span><button type="button" onClick={() => onConfirmReturn(entry.row)}>✓ Conciliar esta devolução</button></div>}
           {sale?.splitPayment && <div className="split-payment-suggestion detected-split-payment"><b>Pagamento misto informado pela Trier</b><span>{paymentBreakdownLabel(sale)}. O sistema procura somente as parcelas eletrônicas; dinheiro, crediário ou cheque já ficam contabilizados pela própria venda.</span></div>}
           {sale && entry.row?.splitPaymentSuggestion && <div className="split-payment-suggestion"><b>Possível pagamento dividido</b><span>Dois recebimentos próximos somam {formatMoney(entry.row.splitPaymentSuggestion.total)}, com diferença de {formatMoney(entry.row.splitPaymentSuggestion.diff)}. Eles foram pré-selecionados apenas como sugestão; confirme somente após revisar.</span></div>}
@@ -1917,6 +1939,19 @@ export default function App() {
     if (recalculateWithOverrides(nextUnmatches, nextMatches, nextManualReceipts, 'pendencias')) appendReconciliationHistory('manual_match', sales[0], receipts[0], `${salesLabel}, somando ${formatMoney(salesTotal)}, foram vinculadas a ${receipts.length} recebimento(s), somando ${formatMoney(receiptTotal)}.`)
   }
 
+  function handleConfirmSwap(row) {
+    if (row?.sale && row.trocaSugerida) handleManualMatch(row.sale, row.trocaSugerida.receipt)
+  }
+
+  function handleRejectSwap(row) {
+    const troca = row?.trocaSugerida
+    if (!row?.sale || !troca) return
+    if (!window.confirm(`A venda ${row.sale.numero} não foi paga com o Pix das ${troca.receipt.hora}? A sugestão sai e o Pix fica livre para outra venda.`)) return
+    const { saleKey, receiptKey } = troca
+    const nextUnmatches = { ...manualUnmatches, [`troca|${saleKey}|${receiptKey}`]: { recusaDeTroca: true, saleKey, receiptKey, createdAt: new Date().toISOString() } }
+    if (recalculateWithOverrides(nextUnmatches, manualMatches, manualReceipts, tab)) appendReconciliationHistory('note', row.sale, troca.receipt, `Não foi troca de cartão por Pix (Pix das ${troca.receipt.hora}).`)
+  }
+
   function handleConfirmReturn(row) {
     const sale = row?.sale
     const returnedSale = row?.returnSuggestion?.closest
@@ -2060,9 +2095,9 @@ export default function App() {
       <div className="no-print tabs"><div className="tab-list">{tabs.map(([key, label]) => <button key={key} className={tab === key ? 'tab active' : 'tab'} onClick={() => setTab(key)}>{label}</button>)}</div><div className="export-list"><button onClick={() => downloadCsv(visibleOutput, analystMarkers, staff)}>⇩ CSV</button><button onClick={() => downloadExcel(visibleOutput, analystMarkers, staff)}>⇩ Excel</button><button onClick={() => window.print()}>⇩ PDF</button></div></div>
       {tab === 'resumo' && <div className="summary-card">Das <b>{counts.total}</b> vendas eletrônicas da Relação de Vendas, <b className="text-green">{counts.reconciled}</b> foram conciliadas{counts.rounding > 0 && <>, <b className="text-green">{counts.rounding}</b> foram conciliadas com arredondamento de até R$ 0,05 (diferença total de <b>{formatMoney(roundingDiff)}</b>)</>}, <b className="text-amber">{counts.divergent}</b> tiveram divergência de valor dentro da tolerância e <b className="text-rust">{counts.missing}</b> não encontraram recebimento correspondente.{counts.splitPayments > 0 && <><br /><br /><b className="text-green">{counts.splitPayments}</b> venda(s) tiveram duas ou mais formas de pagamento identificadas diretamente no relatório detalhado da Trier.</>}{counts.returnedReconciled > 0 && <><br /><br /><b className="text-green">{counts.returnedReconciled}</b> venda(s) foram confirmadas manualmente como devolvidas e saíram de “Sem recebimento”.</>}{noSale.length > 0 && <><br /><br />Também foram encontrados <b className="text-rust">{noSale.length}</b> recebimentos sem venda correspondente, sendo <b>{counts.duplicates}</b> identificados como possível duplicidade.</>}{crediarioCartao.length > 0 && <><br /><br /><b className="text-green">{crediarioCartao.length}</b> recebimento(s) da Cielo, somando <b>{formatMoney(crediarioCartao.reduce((sum, row) => sum + row.valor, 0))}</b>, foram identificados como <b>Contas Recebidas Crediário (Cartão)</b> pelo Fechamento de Caixa.</>}{counts.returns > 0 && <><br /><br /><b>{counts.returns}</b> linha(s) de devolução foram identificadas no relatório Trier.</>}<br /><br />Use as abas para revisar cada grupo ou exporte a tabela final em Excel, CSV ou PDF.</div>}
       {tab === 'pendencias' && <PendingCenter cases={pendingCases} history={reconciliationHistory} staff={staff} splitSuggestionMinutes={splitSuggestionMinutes} onSimulateSplitPayments={simulateSplitPayments} onOpen={setInvestigatingCase} />}
-      {tab === 'pagamento_misto' && <SalesTable key="pagamento_misto" viewKey="pagamento_misto" rows={results.filter((row) => row.sale.splitPayment)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'conciliada' && <SalesTable key="conciliada" viewKey="conciliada" rows={results.filter((row) => row.status === 'CONCILIADA')} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'arredondamento' && <SalesTable key="arredondamento" viewKey="arredondamento" rows={results.filter((row) => row.status === 'DIVERGENCIA' && row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'divergencia' && <SalesTable key="divergencia" viewKey="divergencia" rows={results.filter((row) => row.status === 'DIVERGENCIA' && !row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'sem_recebimento' && <SalesTable key="sem_recebimento" viewKey="sem_recebimento" rows={results.filter((row) => row.status === 'SEM_RECEBIMENTO')} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_recebimento" staff={staff} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} />}{tab === 'devolucao' && <SalesTable key="devolucao" viewKey="devolucao" rows={results.filter((row) => ['DEVOLUCAO', 'DEVOLUCAO_CONCILIADA'].includes(row.status))} staff={staff} onRestoreReturn={handleRestoreReturn} />}{tab === 'sem_venda' && <NoSaleTable key="sem_venda" viewKey="sem_venda" rows={noSale} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_venda" staff={staff} onRestore={handleRestoreReconciliation} />}{tab === 'crediario_cartao' && <><ClosingCreditSummary groups={fechamentoCrediario} /><NoSaleTable key="crediario_cartao" viewKey="crediario_cartao" rows={crediarioCartao} staff={staff} /></>}
+      {tab === 'pagamento_misto' && <SalesTable key="pagamento_misto" viewKey="pagamento_misto" rows={results.filter((row) => row.sale.splitPayment)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'conciliada' && <SalesTable key="conciliada" viewKey="conciliada" rows={results.filter((row) => row.status === 'CONCILIADA')} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'arredondamento' && <SalesTable key="arredondamento" viewKey="arredondamento" rows={results.filter((row) => row.status === 'DIVERGENCIA' && row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'divergencia' && <SalesTable key="divergencia" viewKey="divergencia" rows={results.filter((row) => row.status === 'DIVERGENCIA' && !row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'sem_recebimento' && <SalesTable key="sem_recebimento" viewKey="sem_recebimento" rows={results.filter((row) => row.status === 'SEM_RECEBIMENTO')} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_recebimento" staff={staff} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} onConfirmSwap={handleConfirmSwap} onRejectSwap={handleRejectSwap} />}{tab === 'devolucao' && <SalesTable key="devolucao" viewKey="devolucao" rows={results.filter((row) => ['DEVOLUCAO', 'DEVOLUCAO_CONCILIADA'].includes(row.status))} staff={staff} onRestoreReturn={handleRestoreReturn} />}{tab === 'sem_venda' && <NoSaleTable key="sem_venda" viewKey="sem_venda" rows={noSale} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_venda" staff={staff} onRestore={handleRestoreReconciliation} />}{tab === 'crediario_cartao' && <><ClosingCreditSummary groups={fechamentoCrediario} /><NoSaleTable key="crediario_cartao" viewKey="crediario_cartao" rows={crediarioCartao} staff={staff} /></>}
     </section>}
-    {investigatingCase && <InvestigationModal entry={investigatingCase} files={files} results={results} noSale={noSale} manualReceipts={manualReceipts} toleranceHours={toleranceHours} history={reconciliationHistory} staff={staff} onClose={() => setInvestigatingCase(null)} onMatch={handleManualMatch} onUnconcile={handleUnconcile} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} onAddNote={handleInvestigationNote} />}
+    {investigatingCase && <InvestigationModal entry={investigatingCase} files={files} results={results} noSale={noSale} manualReceipts={manualReceipts} toleranceHours={toleranceHours} history={reconciliationHistory} staff={staff} onClose={() => setInvestigatingCase(null)} onMatch={handleManualMatch} onUnconcile={handleUnconcile} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} onAddNote={handleInvestigationNote} onConfirmSwap={handleConfirmSwap} onRejectSwap={handleRejectSwap} />}
     <footer className="app-footer"><img src={assetPath('pharmamind-logo.png')} alt="PharmaMind" /><span>Conciliação segura, simples e local.</span></footer>
   </div></main>
 }
