@@ -1432,7 +1432,7 @@ export function reconcile(files, toleranceValue, toleranceHours, manualUnmatches
     fechamentoValor: group.valor,
     fechamentoData: group.data,
   })))
-  const semVendaPool = [...pagpixPool, ...cieloPool, ...manualReceiptPool.filter((item) => blockedReceipts.has(reconciliationReceiptKey(item)))]
+  const semVendaPool = [...pagpixPool, ...cieloPool, ...manualReceiptPool.filter((item) => trierByKey.has(manualByReceipt.get(reconciliationReceiptKey(item))?.saleKey))]
   const semVenda = semVendaPool.filter((item) => !item.used && !item.reservedClosing).map((item) => {
     const manualPair = manualByReceipt.get(reconciliationReceiptKey(item))
     return {

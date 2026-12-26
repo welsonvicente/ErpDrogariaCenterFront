@@ -1081,3 +1081,6 @@
 .source-totals .financial-totals-grid strong { font-size: 26px; }
 .source-totals .financial-totals-grid span { font-size: 12.5px; line-height: 1.5; }
 .source-totals .financial-totals-grid span b { font-size: 15px; }
+
+.recuperar-conciliacoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 14px 18px; border: 1px solid #e3b341; border-radius: 14px; background: #fff8e6; }
+.recuperar-conciliacoes p { margin: 4px 0 0; font-size: 13px; }

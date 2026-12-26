@@ -4,6 +4,7 @@ import {
   diasEmBlocos, extractPdfLines, findHighDiscountSales, formatMoney, OPERADORES, operatorName, parseCieloApi, parseCieloEdiFiles, parseCieloFile, parseCieloLines, parseFechamentoLines, parsePagPixLines, parsePaggpixApi,
   parsePagPixSpreadsheet, parseStoneLines, parseTrierApi, parseTrierLines, parseTrierSpreadsheet, receiptsForManualReview, reconcile, reconciliationReceiptKey, reconciliationSaleKey, resolveOperator, resumoPorFonte, rotuloDoStatus, STATUS_LABEL,
 } from './reconciliation.js'
+import { descartarAntigas, recuperarDoHistorico } from './conciliacoesManuais.js'
 
 const EMPTY_FILES = { trier: null, pagpix: null, cielo: null, fechamento: null }
 const ANALYST_MARKERS_STORAGE_KEY = 'drogaria-center:trier:analyst-markers:v1'
@@ -1356,10 +1357,11 @@ export default function App() {
     const restoredValueTolerance = saved.toleranceValue ?? 0.5
     const restoredHourTolerance = saved.toleranceHours ?? 2
     const restoredSplitSuggestionMinutes = saved.splitSuggestionMinutes ?? 15
-    const restoredManualUnmatches = saved.manualUnmatches && typeof saved.manualUnmatches === 'object' ? saved.manualUnmatches : {}
-    const restoredManualMatches = saved.manualMatches && typeof saved.manualMatches === 'object' ? saved.manualMatches : {}
-    const restoredManualReceipts = saved.manualReceipts && typeof saved.manualReceipts === 'object' ? saved.manualReceipts : {}
-    const restoredReturnMatches = saved.returnMatches && typeof saved.returnMatches === 'object' ? saved.returnMatches : {}
+    const guardadas = (mapa) => (mapa && typeof mapa === 'object' ? descartarAntigas(mapa) : {})
+    const restoredManualUnmatches = guardadas(saved.manualUnmatches)
+    const restoredManualMatches = guardadas(saved.manualMatches)
+    const restoredManualReceipts = guardadas(saved.manualReceipts)
+    const restoredReturnMatches = guardadas(saved.returnMatches)
     const restoredHistory = Array.isArray(saved.reconciliationHistory) ? saved.reconciliationHistory : []
     // O que veio do banco já está no banco: não precisa gravar de volta (senão cada aparelho que abre a tela viraria "o último a salvar").
     restauradoRef.current = Boolean(doServidor)
@@ -1576,15 +1578,10 @@ export default function App() {
     const reportTitle = key === 'pagpix'
       ? report.reportType === 'stone' ? 'Extrato do banco Stone' : 'Relatório Detalhado PaggPix'
       : SOURCES[key]?.title || 'relatório'
-    if (!window.confirm(`Apagar somente “${reportTitle}” (${report.fileName})? Os outros relatórios continuarão salvos. As conciliações manuais serão recalculadas com as fontes restantes.`)) return
+    if (!window.confirm(`Apagar somente “${reportTitle}” (${report.fileName})? Os outros relatórios continuarão salvos. As conciliações manuais são mantidas e voltam a valer quando o relatório voltar.`)) return
 
     const nextFiles = { ...files, [key]: null }
-    const emptyManualState = {}
     setFiles(nextFiles)
-    setManualUnmatches(emptyManualState)
-    setManualMatches(emptyManualState)
-    setManualReceipts(emptyManualState)
-    setReturnMatches(emptyManualState)
     setInvestigatingCase(null)
     setResultDate('all')
     setResultStaffId('all')
@@ -1593,7 +1590,7 @@ export default function App() {
 
     if (nextFiles.trier && (nextFiles.pagpix || nextFiles.cielo)) {
       try {
-        setOutput(reconcile(nextFiles, Number(toleranceValue) || 0, Number(toleranceHours) || 0, emptyManualState, emptyManualState, emptyManualState, splitSuggestionMinutes, emptyManualState))
+        setOutput(reconcile(nextFiles, Number(toleranceValue) || 0, Number(toleranceHours) || 0, manualUnmatches, manualMatches, manualReceipts, splitSuggestionMinutes, returnMatches))
       } catch (exception) {
         setOutput(null)
         setError(exception.message)
@@ -1605,7 +1602,7 @@ export default function App() {
       setOriginals((current) => { const next = { ...current }; delete next[key]; return next })
       const hasRemainingReports = Object.values(nextFiles).some(Boolean)
       if (hasRemainingReports) {
-        const sessaoDepois = { ...currentSession(), files: nextFiles, manualUnmatches: emptyManualState, manualMatches: emptyManualState, manualReceipts: emptyManualState, returnMatches: emptyManualState }
+        const sessaoDepois = { ...currentSession(), files: nextFiles }
         const info = await saveReconciliationSession(sessaoDepois)
         if (info.modo === 'servidor') ultimoSalvoRef.current = JSON.stringify(sessaoDepois)
         const savedAt = new Date().toISOString()
@@ -1645,15 +1642,11 @@ export default function App() {
 
   function changePixSourceType(nextType) {
     if (nextType === pixSourceType) return
-    if (files.pagpix && !window.confirm('Trocar a fonte PIX removerá o relatório atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return
+    if (files.pagpix && !window.confirm('Trocar a fonte PIX removerá o relatório atual. As conciliações manuais são mantidas. Deseja continuar?')) return
     setPixSourceType(nextType)
     if (!files.pagpix) return
     setFiles((current) => ({ ...current, pagpix: null }))
     setOutput(null)
-    setManualUnmatches({})
-    setManualMatches({})
-    setManualReceipts({})
-    setReturnMatches({})
     setInvestigatingCase(null)
   }
 
@@ -1677,10 +1670,6 @@ export default function App() {
       const nome = `Trier (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
       setFiles((previous) => ({ ...previous, trier: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
       setOutput(null)
-      setManualUnmatches({})
-      setManualMatches({})
-      setManualReceipts({})
-      setReturnMatches({})
       setInvestigatingCase(null)
       setDiscountAudit(null)
       // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
@@ -1697,7 +1686,7 @@ export default function App() {
     const falha = (mensagem) => { if (!agrupado) setError(mensagem); return mensagem }
     const blocos = diasEmBlocos(de, ate, 14)
     if (!blocos) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
-    if (!agrupado && files.pagpix && !window.confirm('Buscar do PaggPix substituirá o relatório de recebimentos atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return null
+    if (!agrupado && files.pagpix && !window.confirm('Buscar do PaggPix substituirá o relatório de recebimentos atual. As conciliações manuais são mantidas. Deseja continuar?')) return null
     if (!agrupado) setError('')
     setPaggpixApiBusy(true)
     try {
@@ -1709,10 +1698,6 @@ export default function App() {
       setPixSourceType('paggpix')
       setFiles((previous) => ({ ...previous, pagpix: { fileName: nome, lines: rows.map((row) => row.raw), rows, reportType: 'paggpix', origem: 'api' } }))
       setOutput(null)
-      setManualUnmatches({})
-      setManualMatches({})
-      setManualReceipts({})
-      setReturnMatches({})
       setInvestigatingCase(null)
       setDiscountAudit(null)
       // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
@@ -1733,7 +1718,7 @@ export default function App() {
       return { erro: mensagem, aviso: null }
     }
     if (!diasEmBlocos(de, ate, 14)) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
-    if (!agrupado && files.cielo && !window.confirm('Buscar da Cielo substituirá o relatório da Cielo atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return { erro: null, aviso: null }
+    if (!agrupado && files.cielo && !window.confirm('Buscar da Cielo substituirá o relatório da Cielo atual. As conciliações manuais são mantidas. Deseja continuar?')) return { erro: null, aviso: null }
     if (!agrupado) setError('')
     setCieloApiBusy(true)
     try {
@@ -1746,10 +1731,6 @@ export default function App() {
       const nome = `Cielo (API) ${dia(de)}${de === ate ? '' : ` a ${dia(ate)}`}`
       setFiles((previous) => ({ ...previous, cielo: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
       setOutput(null)
-      setManualUnmatches({})
-      setManualMatches({})
-      setManualReceipts({})
-      setReturnMatches({})
       setInvestigatingCase(null)
       // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
       deleteOriginalFile('cielo')
@@ -1764,7 +1745,7 @@ export default function App() {
   async function fetchIntegracoes(de, ate) {
     if (!diasEmBlocos(de, ate, 7)) { setError('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).'); return }
     const comCielo = await obterCieloApi().then((config) => Boolean(config?.configurada)).catch(() => false)
-    if ((files.trier || files.pagpix || (comCielo && files.cielo)) && !window.confirm('Buscar nas integrações substituirá os relatórios atuais de vendas e de recebimentos e as conciliações manuais ligadas a eles. Deseja continuar?')) return
+    if ((files.trier || files.pagpix || (comCielo && files.cielo)) && !window.confirm('Buscar nas integrações substituirá os relatórios atuais de vendas e de recebimentos. As conciliações manuais são mantidas. Deseja continuar?')) return
     setError('')
     const [erroTrier, erroPaggpix, cielo] = await Promise.all([
       fetchTrierApi(de, ate, { agrupado: true }),
@@ -1804,18 +1785,32 @@ export default function App() {
       // Vários arquivos viram uma única fonte; o "arquivo original" guardado no banco é um só, então só é guardado quando há um.
       if (lines.length && arquivos.length === 1) sendOriginal(key, file)
       setOutput(null)
-      // A manual decision belongs to the exact set of imported reports. When
-      // any source is replaced, start the review links from a clean state.
-      setManualUnmatches({})
-      setManualMatches({})
-      setManualReceipts({})
-      setReturnMatches({})
       setInvestigatingCase(null)
       if (key === 'trier') setDiscountAudit(null)
       if (!lines.length) setError(`Não consegui extrair nenhum texto de “${file.name}”. Se for um PDF escaneado (imagem), será necessário OCR.`)
       else if (cieloEdi && Object.keys(cieloEdi.ignorados).length) setHistoryMessage(`Cielo: li ${rows.length} vendas. Não entraram: ${Object.entries(cieloEdi.ignorados).map(([motivo, quantidade]) => `${quantidade} ${motivo}`).join('; ')}.`)
       else if (key !== 'fechamento' && !rows.length) setError(`Li ${lines.length} linhas de “${file.name}”, mas não reconheci registros no formato esperado. Abra “Ver linhas extraídas” para revisar o conteúdo.`)
     } catch (exception) { setError(`Não consegui ler “${file.name}”. Confira se é um arquivo válido (planilha, CSV ou PDF com texto). Detalhe: ${exception.message || exception}`) }
+  }
+
+  const recuperaveis = recuperarDoHistorico(reconciliationHistory, files.trier?.rows, { manualMatches, manualUnmatches, returnMatches })
+
+  function recuperarConciliacoes() {
+    const { total, refazer } = recuperaveis
+    if (!window.confirm(`Recuperar ${total} conciliação(ões) manual(is) pelo histórico? O que está conciliado hoje não muda.`)) return
+    const nextUnmatches = { ...manualUnmatches, ...recuperaveis.manualUnmatches }
+    const nextMatches = { ...manualMatches, ...recuperaveis.manualMatches }
+    const nextReceipts = { ...manualReceipts, ...recuperaveis.manualReceipts }
+    const nextReturns = { ...returnMatches, ...recuperaveis.returnMatches }
+    const temRelatorios = files.trier && (files.pagpix || files.cielo)
+    if (temRelatorios && !recalculateWithOverrides(nextUnmatches, nextMatches, nextReceipts, tab, nextReturns)) return
+    if (!temRelatorios) {
+      setManualUnmatches(nextUnmatches)
+      setManualMatches(nextMatches)
+      setManualReceipts(nextReceipts)
+      setReturnMatches(nextReturns)
+    }
+    setHistoryMessage(`${total} conciliação(ões) recuperada(s). As de outros dias voltam a aparecer quando você buscar o período delas.${refazer.length ? ` Refaça à mão (tinham vários recebimentos): venda(s) ${refazer.join('; ')}.` : ''}`)
   }
 
   function runReconciliation() {
@@ -2054,6 +2049,7 @@ export default function App() {
     <section className="section-heading no-print"><div><span className="section-kicker">Etapa 1</span><h2>Importe os relatórios</h2><p>Comece pela Relação de Vendas e adicione pelo menos uma fonte de recebimentos.</p></div><div className="privacy-note"><span>✓</span> {storageMode === 'servidor' ? 'Lidos no seu navegador · salvos no banco do PharmaMind' : 'Seus arquivos não saem deste dispositivo'}</div></section>
     <StaffDirectory staff={staff} onSave={saveStaffMember} onToggleActive={toggleStaffActive} onDelete={deleteStaffMember} />
     <SavedReportsPanel files={files} savedAt={historySavedAt} savedBy={historySavedBy} mode={storageMode} conflict={conflict} onKeepMine={keepMine} onLoadServer={loadServerVersion} restoring={!historyReady} message={historyMessage} onClear={clearSavedHistory} onDelete={deleteReport} />
+    {historyReady && recuperaveis.total > 0 && <section className="no-print recuperar-conciliacoes" aria-label="Conciliações manuais a recuperar"><div><strong>{recuperaveis.total} conciliação(ões) manual(is) que você fez não estão aplicadas</strong><p>Elas se perderam quando os relatórios foram trocados e podem ser refeitas pelo histórico.</p></div><button type="button" className="primary-button" onClick={recuperarConciliacoes}>Recuperar conciliações</button></section>}
     {temServidor() && <BuscaIntegracoesBar onFetch={fetchIntegracoes} busy={trierApiBusy || paggpixApiBusy || cieloApiBusy} progress={[trierApiProgress, paggpixApiProgress, cieloApiProgress].filter(Boolean).join(' · ')} />}
     <section className="no-print upload-grid">{Object.entries(SOURCES).map(([key, source]) => <FileSlot key={key} sourceKey={key} source={source} file={files[key]} pixSourceType={pixSourceType} onPixSourceTypeChange={changePixSourceType} onDelete={deleteReport} original={originals[key]} onDownloadOriginal={downloadOriginal} onFile={(file) => handleFile(key, file, key === 'pagpix' ? pixSourceType : undefined)} onFetchTrierApi={key === 'trier' && temServidor() ? fetchTrierApi : undefined} trierApiBusy={trierApiBusy} trierApiProgress={trierApiProgress} onFetchPaggpixApi={key === 'pagpix' && temServidor() ? fetchPaggpixApi : undefined} paggpixApiBusy={paggpixApiBusy} paggpixApiProgress={paggpixApiProgress} onFetchCieloApi={key === 'cielo' && temServidor() ? fetchCieloApi : undefined} cieloApiBusy={cieloApiBusy} cieloApiProgress={cieloApiProgress} />)}</section>
     {error && <div role="alert" className="error-box">{error}</div>}
