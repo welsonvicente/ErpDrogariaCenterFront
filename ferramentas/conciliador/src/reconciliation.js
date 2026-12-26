@@ -1263,7 +1263,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
   // Resolve todas as disputas entre vendas e recebimentos em conjunto. O fluxo
   // maximo evita perder conciliacoes e o menor custo reserva primeiro os pares
   // de valor exato, canal/vendedor compativel e horario mais proximo.
-  const assignGlobally = (sales, requireTime, diferencaExata = null) => {
+  const assignGlobally = (sales, requireTime, diferencaExata = null, diferencaMaxima = null) => {
     const candidates = []
     const receipts = []
     const receiptIndexes = new Map()
@@ -1275,6 +1275,7 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
         const timeDifferenceMinutes = Math.abs(receipt.min - sale.min)
         if (!withinValueTolerance(receipt.valor, sale.valor, toleranceValue)) return
         if (diferencaExata !== null && Math.abs(toCents(receipt.valor) - toCents(sale.valor)) !== diferencaExata) return
+        if (diferencaMaxima !== null && Math.abs(toCents(receipt.valor) - toCents(sale.valor)) > diferencaMaxima) return
         if (requireTime && !receipt.semHorario && timeDifferenceMinutes > toleranceHours * 60) return
         if (!receiptIndexes.has(receipt)) {
           receiptIndexes.set(receipt, receipts.length)
@@ -1355,32 +1356,31 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
     .map((payment) => `${payment.forma === 'CARTAO' ? 'Cartão' : payment.forma === 'PIX' ? 'PIX' : payment.forma.charAt(0) + payment.forma.slice(1).toLowerCase()} ${formatMoney(payment.valor)}`)
     .join(' + ')
 
-  const resolveDetailedSplitPayments = (resolved) => {
-    const splitSales = pending.filter((sale) => sale.splitPayment && !resolved.has(sale.numero) && !manualBySale.has(reconciliationSaleKey(sale)))
-    const virtualParts = splitSales.flatMap((sale) => (sale.paymentBreakdown ?? [])
-      .map((payment, splitPartIndex) => ({ payment, splitPartIndex }))
-      .filter(({ payment }) => ['PIX', 'CARTAO'].includes(payment.forma))
-      .map(({ payment, splitPartIndex }) => ({
-        ...sale,
-        numero: `${sale.numero}#${splitPartIndex}`,
-        forma: payment.forma,
-        valor: payment.valor,
-        splitParentNumber: sale.numero,
-        splitPartIndex,
-      })))
-    const matches = assignGlobally(virtualParts, false)
-    const matchesBySale = new Map()
-    matches.forEach((match) => {
-      const list = matchesBySale.get(match.sale.splitParentNumber) ?? []
-      list.push(match)
-      matchesBySale.set(match.sale.splitParentNumber, list)
-    })
+  const comoVenda = (sale, forma, valor, indice) => ({ ...sale, numero: `${sale.numero}#${indice}`, forma, valor, splitParentNumber: sale.numero, splitPartIndex: indice })
 
-    splitSales.forEach((sale) => {
-      const electronicParts = (sale.paymentBreakdown ?? []).filter((payment) => ['PIX', 'CARTAO'].includes(payment.forma))
+  // Formas de cobrar a parte eletrônica de uma venda mista. Duas parcelas na mesma forma costumam ter sido pagas de uma
+  // vez (a Trier lança Cartão 3 + Cartão 6 e a maquininha cobra 9), então a soma é tentada antes das parcelas soltas.
+  const arranjosDaVenda = (sale) => {
+    const partes = (sale.paymentBreakdown ?? []).filter((payment) => ['PIX', 'CARTAO'].includes(payment.forma))
+    if (!partes.length) return []
+    const separadas = partes.map((payment, indice) => comoVenda(sale, payment.forma, payment.valor, indice))
+    const formas = [...new Set(partes.map((payment) => payment.forma))]
+    if (formas.length === partes.length) return [separadas]
+    const juntas = formas.map((forma, indice) => comoVenda(sale, forma, +partes.filter((payment) => payment.forma === forma).reduce((sum, payment) => sum + Number(payment.valor || 0), 0).toFixed(2), indice))
+    return [juntas, separadas]
+  }
+
+  const conciliarMisto = (sale, resolved, exigeHorario, diferencaMaxima) => {
+    for (const partes of arranjosDaVenda(sale)) {
+      const saleMatches = assignGlobally(partes, exigeHorario, null, diferencaMaxima)
+      if (saleMatches.length !== partes.length) continue
+      registrarMisto(sale, saleMatches, resolved)
+      return
+    }
+  }
+
+  const registrarMisto = (sale, saleMatches, resolved) => {
       const nonElectronicParts = (sale.paymentBreakdown ?? []).filter((payment) => !['PIX', 'CARTAO'].includes(payment.forma))
-      const saleMatches = matchesBySale.get(sale.numero) ?? []
-      if (saleMatches.length !== electronicParts.length) return
 
       const receipts = saleMatches.map((match) => match.receipt)
       receipts.forEach((receipt) => { receipt.used = true })
@@ -1413,22 +1413,22 @@ function conciliar(files, toleranceValue, toleranceHours, manualUnmatches, manua
         automaticSplitMatch: true,
         motivo: `Pagamento misto identificado no relatório detalhado da Trier: ${paymentBreakdownText(sale)}`,
       })
-    })
   }
 
   const resolvePending = (resolved) => {
     applyConfirmedMatches(resolved)
-    resolveDetailedSplitPayments(resolved)
+    const mistas = pending.filter((sale) => sale.splitPayment && !resolved.has(sale.numero) && !manualBySale.has(reconciliationSaleKey(sale)))
     const eligiblePending = pending.filter((sale) => !sale.splitPayment && !resolved.has(sale.numero) && !manualBySale.has(reconciliationSaleKey(sale)))
     // O valor mais próximo sempre ganha: primeiro todos os pares de valor exato, depois os de 1 centavo de diferença,
     // e assim por diante até a tolerância. O horário só desempata entre pares com a mesma diferença.
-    const diferencas = [...new Set(eligiblePending.flatMap((sale) => getPool(sale).pool
+    const diferencas = [...new Set([...eligiblePending, ...mistas.flatMap((sale) => arranjosDaVenda(sale).flat())].flatMap((sale) => getPool(sale).pool
       .filter((receipt) => withinValueTolerance(receipt.valor, sale.valor, toleranceValue))
       .map((receipt) => Math.abs(toCents(receipt.valor) - toCents(sale.valor)))))].sort((a, b) => a - b)
     diferencas.forEach((diferenca) => {
       for (const exigeHorario of [true, false]) {
         assignGlobally(eligiblePending.filter((sale) => !resolved.has(sale.numero)), exigeHorario, diferenca)
           .forEach(({ sale, receipt, fonte, expectedType }) => resolved.set(sale.numero, buildMatchedResult(sale, receipt, receipt.fonte || fonte, expectedType)))
+        mistas.forEach((sale) => { if (!resolved.has(sale.numero)) conciliarMisto(sale, resolved, exigeHorario, diferenca) })
       }
     })
     pending.forEach((sale) => {
