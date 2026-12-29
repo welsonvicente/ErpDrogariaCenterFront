@@ -159,6 +159,15 @@ export async function buscarVendasTrierApi(de, ate) {
   return corpo
 }
 
+/** Produtos de uma venda (número + dia aaaa-mm-dd), lidos do Trier quando alguém clica no número dela. */
+export async function buscarItensDaVendaTrier(numero, data, devolucao = false) {
+  if (!credenciais()) throw new Error('Entre no PharmaMind como gerente para ver os produtos da venda.')
+  let resposta
+  try { resposta = await chamar(`/trier/venda?numero=${encodeURIComponent(numero)}&data=${encodeURIComponent(data)}${devolucao ? '&devolucao=1' : ''}`) }
+  catch { throw new Error('Sem conexão com o servidor do PharmaMind.') }
+  return corpoOuErro(resposta)
+}
+
 /** Lê o corpo de uma resposta do servidor; erro vira mensagem em português (401 = sessão do PharmaMind expirada). */
 async function corpoOuErro(resposta) {
   if (resposta.status === 401) throw new Error('Sua sessão do PharmaMind expirou. Entre de novo e repita a operação.')

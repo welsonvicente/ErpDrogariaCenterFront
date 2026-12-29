@@ -1086,7 +1086,9 @@
 .pc-topo p { margin: 0; color: var(--muted); font-size: 12px; }
 .pc-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pc-filtros .pending-search { width: 290px; max-width: 100%; }
-.pc-filtros .pending-filter-list { flex: 1; flex-wrap: wrap; }
+/* Com menos de 320px sobrando ao lado da busca, os filtros descem para a linha de baixo em vez de se empilharem. */
+.pc-filtros .pending-filter-list { flex: 1 1 320px; min-width: 0; flex-wrap: wrap; }
+@media (max-width: 639px) { .pc-filtros .pending-search { width: 100%; } }
 .pending-filter-list button i { margin-left: 6px; border-radius: 999px; background: #edf2f1; padding: 1px 6px; color: #52605c; font-style: normal; }
 .pending-filter-list button.active i { background: rgba(255, 255, 255, .28); color: white; }
 .pending-filter-list button.pc-mais { border-style: dashed; }
@@ -1137,3 +1139,34 @@ button.resumo-linha:hover { border-radius: 8px; background: #f5faeb; }
 .resumo.fechado .resumo-barra, .resumo.fechado .resumo-medida > small, .resumo.fechado .resumo-grupos { display: none; }
 .resumo.fechado .resumo-alternar { align-self: center; }
 @media print { .resumo.fechado .resumo-grupos { display: grid; } }
+/* Celular: filtros de data/colaborador um embaixo do outro; no resumo, o botão fica ao lado do percentual e o texto usa a linha toda. */
+@media screen and (max-width: 639px) {
+  .result-date-filter { flex-direction: column; align-items: stretch; }
+  .result-date-filter label { display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+  .result-date-filter label select { width: 100%; min-width: 0; }
+  .resumo-topo { flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; }
+  .resumo-medida { order: 3; flex: 1 1 100%; }
+  .resumo .resumo-alternar { align-self: center; }
+}
+
+.venda-link { border: 0; background: none; padding: 0; color: var(--brand-red-dark); font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.venda-link:hover { text-decoration-thickness: 2px; }
+.itens-fundo { display: grid; position: fixed; z-index: 200; inset: 0; place-items: center; background: rgba(31, 13, 18, .52); padding: 12px; backdrop-filter: blur(4px); }
+.itens-janela { display: flex; flex-direction: column; width: min(520px, 100%); max-height: 85vh; border-radius: 16px; background: white; color: var(--ink); text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; box-shadow: 0 25px 60px rgba(31, 13, 18, .3); }
+.itens-janela header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e6eeec; padding: 14px 16px; }
+.itens-janela h3 { margin: 0; font-size: 17px; }
+.itens-janela header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.itens-janela header button { border: 0; border-radius: 8px; background: #f2f5f4; width: 30px; height: 30px; color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.itens-janela ul { overflow-y: auto; margin: 0; padding: 0 16px; list-style: none; }
+.itens-janela li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #eef3f2; padding: 10px 0; }
+.itens-janela li:last-child { border-bottom: 0; }
+.itens-janela li div { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.itens-janela li b { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.itens-janela li small { color: var(--muted); font-size: 11.5px; }
+.itens-janela li strong { font-size: 13px; white-space: nowrap; }
+.itens-janela footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid #e6eeec; padding: 12px 16px; }
+.itens-janela footer span { color: var(--muted); font-size: 11.5px; }
+.itens-janela footer b { font-size: 15px; }
+.itens-aviso { margin: 0; padding: 22px 16px; font-size: 13px; }
+.itens-aviso.erro p { margin: 0 0 10px; color: #a3241b; }
+.itens-aviso button { border: 1px solid #cfdcd8; border-radius: 9px; background: white; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
