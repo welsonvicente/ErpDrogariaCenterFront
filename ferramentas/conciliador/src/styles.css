@@ -1183,10 +1183,11 @@ button.resumo-linha:hover { border-radius: 8px; background: #f5faeb; }
 .confirma-cancelar { border: 1px solid #cfdcd8; background: white; color: var(--ink); }
 .confirma-continuar { border: 1px solid var(--brand-red); background: var(--brand-red); color: white; }
 
-/* Botão de copiar o número da venda. A área de toque é maior que o desenho (margem negativa não mexe nas linhas). */
+/* Botão de copiar o número da venda: pequeno no desenho; a área de toque (::after, invisível) é maior para o dedo. */
 .venda-numero { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.copiar-numero { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 30px; height: 30px; margin: -6px 0; border: 1px solid #dceae6; border-radius: 8px; background: white; padding: 0 6px; color: var(--brand-red-dark); font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer; }
-.copiar-numero svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copiar-numero { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin: -2px 0; border: 1px solid #dceae6; border-radius: 5px; background: white; padding: 0 2px; color: var(--brand-red-dark); font-size: 9px; font-weight: 800; line-height: 1; cursor: pointer; }
+.copiar-numero::after { content: ''; position: absolute; inset: -7px -7px -7px -3px; }
+.copiar-numero svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .copiar-numero:hover { background: #f2faef; }
 .copiar-numero.copiado { border-color: var(--brand-green); background: #effbd7; }
 .copiar-aviso { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
