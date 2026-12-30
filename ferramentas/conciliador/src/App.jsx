@@ -7,6 +7,9 @@ import {
 import { descartarAntigas, recuperarDoHistorico } from './conciliacoesManuais.js'
 import ResumoDoResultado from './ResumoDoResultado.jsx'
 import NumeroDaVenda from './ProdutosDaVenda.jsx'
+import { confirmar, JanelaDeConfirmacao, temConfirmacaoAberta } from './Confirmacao.jsx'
+import { mesmoPeriodo } from './periodoDosRelatorios.js'
+import { estadoInicialDasPendencias, SEM_FILTROS_ESCONDIDOS } from './filtrosDasPendencias.js'
 
 const EMPTY_FILES = { trier: null, pagpix: null, cielo: null, fechamento: null }
 const ANALYST_MARKERS_STORAGE_KEY = 'drogaria-center:trier:analyst-markers:v1'
@@ -274,7 +277,7 @@ function PaggpixApiBox({ onFetch, busy, progress }) {
   }
 
   async function desconectar() {
-    if (!window.confirm('Remover as credenciais do PaggPix deste servidor? Será preciso informá-las de novo para buscar pela API.')) return
+    if (!(await confirmar('Remover as credenciais do PaggPix deste servidor? Será preciso informá-las de novo para buscar pela API.'))) return
     setOcupado(true)
     try { await removerPaggpixApi(); setConfig({ configurada: false, clientIdFinal: null }); setMensagem(null); setEditando(false) }
     catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
@@ -372,7 +375,7 @@ function CieloConexaoBox({ onFetch, busy, progress }) {
   }
 
   async function desconectar() {
-    if (!window.confirm('Remover os dados da Cielo (certificado, chaves e credenciais) deste servidor? Será preciso informá-los de novo.')) return
+    if (!(await confirmar('Remover os dados da Cielo (certificado, chaves e credenciais) deste servidor? Será preciso informá-los de novo.'))) return
     setOcupado(true)
     try { await removerCieloApi(); setConfig(await obterCieloApi()); setMensagem(null); setTeste(null); setEditando(false); limpar() }
     catch (exception) { setMensagem({ tipo: 'erro', texto: exception.message }) }
@@ -766,8 +769,8 @@ function StaffDirectory({ staff, onSave, onToggleActive, onDelete }) {
     setMessage('')
   }
 
-  function remove(person) {
-    if (!onDelete(person)) return
+  async function remove(person) {
+    if (!(await onDelete(person))) return
     if (form.id === person.id) setForm(emptyForm)
     setMessage(`${person.name} foi apagado da equipe. Relatórios históricos continuam preservados.`)
   }
@@ -1032,7 +1035,7 @@ const OUTROS_FILTROS = [['reviewed', 'Já analisadas'], ['possible-return', 'Pos
 
 function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimulateSplitPayments, onOpen }) {
   const [maisFiltros, setMaisFiltros] = useState(false)
-  const initial = useRef(loadPendingUiState())
+  const initial = useRef(estadoInicialDasPendencias(loadPendingUiState(), FILTROS_PRINCIPAIS.map(([chave]) => chave)))
   const [filter, setFilter] = useState(initial.current.filter || 'all')
   const [search, setSearch] = useState(initial.current.search || '')
   const [caseType, setCaseType] = useState(initial.current.caseType || 'all')
@@ -1067,6 +1070,14 @@ function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimula
     return []
   }
 
+  /** Com o painel fechado, o número do botão tem de ser o que aparece: os filtros que não estão à vista são desligados. */
+  function escolherFiltro(chave) {
+    setFilter(chave)
+    if (maisFiltros) return
+    setCaseType(SEM_FILTROS_ESCONDIDOS.caseType); setChannel(SEM_FILTROS_ESCONDIDOS.channel); setSource(SEM_FILTROS_ESCONDIDOS.source)
+    setTimeStart(SEM_FILTROS_ESCONDIDOS.timeStart); setTimeEnd(SEM_FILTROS_ESCONDIDOS.timeEnd)
+  }
+
   function clearFilters() {
     setFilter('all'); setSearch(''); setCaseType('all'); setChannel('all'); setSource('all'); setTimeStart(''); setTimeEnd('')
   }
@@ -1090,7 +1101,7 @@ function PendingCenter({ cases, history, staff, splitSuggestionMinutes, onSimula
   const quantos = (chave) => cases.filter((item) => chave === 'all' || (chave === 'critical' ? item.priority === 1 : chave === 'reviewed' ? item.reviewed : chave === 'unreviewed' ? !item.reviewed : item.issues.includes(chave))).length
   const escondidos = [!FILTROS_PRINCIPAIS.some(([chave]) => chave === filter), caseType !== 'all', channel !== 'all', source !== 'all', Boolean(timeStart || timeEnd)].filter(Boolean).length
   const filtrando = filter !== 'all' || Boolean(search.trim()) || escondidos > 0
-  const botaoDeFiltro = ([chave, rotulo]) => <button type="button" key={chave} className={filter === chave ? 'active' : ''} title={chave === 'critical' ? `Somam ${formatMoney(criticalValue)}` : undefined} onClick={() => (chave === 'split-payment' ? simulateSplitPayments() : setFilter(chave))}>{rotulo}{chave !== 'split-payment' && <i>{quantos(chave)}</i>}</button>
+  const botaoDeFiltro = ([chave, rotulo]) => <button type="button" key={chave} className={filter === chave ? 'active' : ''} title={chave === 'critical' ? `Somam ${formatMoney(criticalValue)}` : undefined} onClick={() => (chave === 'split-payment' ? simulateSplitPayments() : escolherFiltro(chave))}>{rotulo}{chave !== 'split-payment' && <i>{quantos(chave)}</i>}</button>
   const splitSuggestionFor = (item) => item.row?.splitPaymentSuggestion || item.row?.splitSalesSuggestion || item.row?.sugestaoOutroCanal || item.sale?.splitPayment
   const splitSuggestionText = (item) => item.sale?.splitPayment
     ? `Trier informa ${paymentBreakdownLabel(item.sale)}`
@@ -1379,6 +1390,7 @@ export default function App() {
   const editouEquipeRef = useRef(false)
   const verificandoRef = useRef(false)
   const investigandoRef = useRef(null)
+  const buscandoIntegracoesRef = useRef(false)
   const verificarRef = useRef(() => {})
   const [tentarDeNovo, setTentarDeNovo] = useState(0)
   investigandoRef.current = investigatingCase
@@ -1512,7 +1524,7 @@ export default function App() {
   async function verificarOutroAparelho() {
     if (!historyReady || conflict || !temServidor() || document.visibilityState === 'hidden') return
     if (pendenteRef.current) { setTentarDeNovo((n) => n + 1); return }
-    if (investigandoRef.current || verificandoRef.current) return
+    if (investigandoRef.current || verificandoRef.current || temConfirmacaoAberta()) return
     verificandoRef.current = true
     try {
       const { disponivel, marca } = await marcaDoServidor()
@@ -1591,15 +1603,15 @@ export default function App() {
     setStaff((current) => current.map((person) => person.id === personId ? { ...person, active: person.active === false } : person))
   }
 
-  function deleteStaffMember(person) {
-    if (!window.confirm(`Apagar ${person.name} da equipe? O cadastro será removido da equipe, mas os dados dos relatórios já importados não serão apagados.`)) return false
+  async function deleteStaffMember(person) {
+    if (!(await confirmar(`Apagar ${person.name} da equipe? O cadastro será removido da equipe, mas os dados dos relatórios já importados não serão apagados.`))) return false
     editouEquipeRef.current = true
     setStaff((current) => current.filter((item) => item.id !== person.id))
     return true
   }
 
   async function clearSavedHistory() {
-    if (!window.confirm('Limpar os relatórios salvos? Os arquivos importados (inclusive os originais guardados no banco) e o resultado atual serão removidos, para todos os aparelhos.')) return
+    if (!(await confirmar('Limpar os relatórios salvos? Os arquivos importados (inclusive os originais guardados no banco) e o resultado atual serão removidos, para todos os aparelhos.'))) return
     try {
       await clearReconciliationSession()
       editouEquipeRef.current = false
@@ -1632,7 +1644,7 @@ export default function App() {
     const reportTitle = key === 'pagpix'
       ? report.reportType === 'stone' ? 'Extrato do banco Stone' : 'Relatório Detalhado PaggPix'
       : SOURCES[key]?.title || 'relatório'
-    if (!window.confirm(`Apagar somente “${reportTitle}” (${report.fileName})? Os outros relatórios continuarão salvos. As conciliações manuais são mantidas e voltam a valer quando o relatório voltar.`)) return
+    if (!(await confirmar(`Apagar somente “${reportTitle}” (${report.fileName})? Os outros relatórios continuarão salvos. As conciliações manuais são mantidas e voltam a valer quando o relatório voltar.`))) return
 
     const nextFiles = { ...files, [key]: null }
     setFiles(nextFiles)
@@ -1694,9 +1706,9 @@ export default function App() {
     })
   }
 
-  function changePixSourceType(nextType) {
+  async function changePixSourceType(nextType) {
     if (nextType === pixSourceType) return
-    if (files.pagpix && !window.confirm('Trocar a fonte PIX removerá o relatório atual. As conciliações manuais são mantidas. Deseja continuar?')) return
+    if (files.pagpix && !(await confirmar('Trocar a fonte PIX removerá o relatório atual. As conciliações manuais são mantidas. Deseja continuar?'))) return
     setPixSourceType(nextType)
     if (!files.pagpix) return
     setFiles((current) => ({ ...current, pagpix: null }))
@@ -1710,7 +1722,7 @@ export default function App() {
     const falha = (mensagem) => { if (!agrupado) setError(mensagem); return mensagem }
     const blocos = diasEmBlocos(de, ate, 7)
     if (!blocos) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
-    if (!agrupado && files.trier && !window.confirm('Buscar do Trier substituirá o relatório de vendas atual e as conciliações manuais ligadas a ele. Deseja continuar?')) return null
+    if (!agrupado && files.trier && !(await confirmar('Buscar do Trier substituirá o relatório de vendas atual e as conciliações manuais ligadas a ele. Deseja continuar?'))) return null
     if (!agrupado) setError('')
     setTrierApiBusy(true)
     try {
@@ -1722,7 +1734,7 @@ export default function App() {
       const rows = parseTrierApi(vendas)
       if (!rows.length) return falha('O Trier não devolveu nenhuma venda nesse período.')
       const nome = `Trier (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
-      setFiles((previous) => ({ ...previous, trier: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
+      setFiles((previous) => ({ ...previous, trier: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api', periodo: { de, ate } } }))
       setOutput(null)
       setInvestigatingCase(null)
       setDiscountAudit(null)
@@ -1740,7 +1752,7 @@ export default function App() {
     const falha = (mensagem) => { if (!agrupado) setError(mensagem); return mensagem }
     const blocos = diasEmBlocos(de, ate, 14)
     if (!blocos) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
-    if (!agrupado && files.pagpix && !window.confirm('Buscar do PaggPix substituirá o relatório de recebimentos atual. As conciliações manuais são mantidas. Deseja continuar?')) return null
+    if (!agrupado && files.pagpix && !(await confirmar('Buscar do PaggPix substituirá o relatório de recebimentos atual. As conciliações manuais são mantidas. Deseja continuar?'))) return null
     if (!agrupado) setError('')
     setPaggpixApiBusy(true)
     try {
@@ -1750,7 +1762,7 @@ export default function App() {
       if (!rows.length) return falha('O PaggPix não devolveu nenhum PIX pago nesse período.')
       const nome = `PaggPix (API) ${de.split('-').reverse().join('/')}${de === ate ? '' : ` a ${ate.split('-').reverse().join('/')}`}`
       setPixSourceType('paggpix')
-      setFiles((previous) => ({ ...previous, pagpix: { fileName: nome, lines: rows.map((row) => row.raw), rows, reportType: 'paggpix', origem: 'api' } }))
+      setFiles((previous) => ({ ...previous, pagpix: { fileName: nome, lines: rows.map((row) => row.raw), rows, reportType: 'paggpix', origem: 'api', periodo: { de, ate } } }))
       setOutput(null)
       setInvestigatingCase(null)
       setDiscountAudit(null)
@@ -1764,15 +1776,15 @@ export default function App() {
   }
 
   /** Busca as vendas da maquininha (cartão e Pix) direto da Cielo e as coloca no lugar do relatório da Cielo. */
-  async function fetchCieloApi(de, ate, { agrupado = false } = {}) {
+  async function fetchCieloApi(de, ate, { agrupado = false, mesmosDias = false } = {}) {
     const falha = (mensagem) => {
       if (!agrupado) setError(mensagem)
       // na busca agrupada o período mudou: o que tinha vindo da API antes não vale mais
-      else setFiles((previous) => previous.cielo?.origem === 'api' ? { ...previous, cielo: null } : previous)
+      else if (!mesmosDias) setFiles((previous) => previous.cielo?.origem === 'api' ? { ...previous, cielo: null } : previous)
       return { erro: mensagem, aviso: null }
     }
     if (!diasEmBlocos(de, ate, 14)) return falha('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).')
-    if (!agrupado && files.cielo && !window.confirm('Buscar da Cielo substituirá o relatório da Cielo atual. As conciliações manuais são mantidas. Deseja continuar?')) return { erro: null, aviso: null }
+    if (!agrupado && files.cielo && !(await confirmar('Buscar da Cielo substituirá o relatório da Cielo atual. As conciliações manuais são mantidas. Deseja continuar?'))) return { erro: null, aviso: null }
     if (!agrupado) setError('')
     setCieloApiBusy(true)
     try {
@@ -1783,7 +1795,7 @@ export default function App() {
       const aviso = diasSemVendas.length ? `A Cielo ainda não entregou vendas de ${diasSemVendas.map(dia).join(', ')} (o arquivo costuma sair no dia seguinte) ou não houve venda na maquininha.` : null
       if (!rows.length) return falha(aviso || 'A Cielo não devolveu nenhuma venda nesse período.')
       const nome = `Cielo (API) ${dia(de)}${de === ate ? '' : ` a ${dia(ate)}`}`
-      setFiles((previous) => ({ ...previous, cielo: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api' } }))
+      setFiles((previous) => ({ ...previous, cielo: { fileName: nome, lines: rows.map((row) => row.raw), rows, origem: 'api', periodo: { de, ate } } }))
       setOutput(null)
       setInvestigatingCase(null)
       // não há arquivo original: apaga um antigo para o botão "⬇ Original" não apontar para outro relatório
@@ -1797,14 +1809,23 @@ export default function App() {
 
   /** Um clique só: busca Trier, PaggPix e (se conectada) Cielo do mesmo período, ao mesmo tempo. Uma falha não impede as outras. */
   async function fetchIntegracoes(de, ate) {
+    if (buscandoIntegracoesRef.current) return // clique repetido enquanto a anterior ainda está indo
+    buscandoIntegracoesRef.current = true
+    try { await buscarNasIntegracoes(de, ate) }
+    finally { buscandoIntegracoesRef.current = false }
+  }
+
+  async function buscarNasIntegracoes(de, ate) {
     if (!diasEmBlocos(de, ate, 7)) { setError('Escolha um período de no máximo 14 dias (a data final não pode ser antes da inicial).'); return }
     const comCielo = await obterCieloApi().then((config) => Boolean(config?.configurada)).catch(() => false)
-    if ((files.trier || files.pagpix || (comCielo && files.cielo)) && !window.confirm('Buscar nas integrações substituirá os relatórios atuais de vendas e de recebimentos. As conciliações manuais são mantidas. Deseja continuar?')) return
+    const aTrocar = [files.trier, files.pagpix, comCielo ? files.cielo : null]
+    const atualizaOsMesmosDias = mesmoPeriodo(aTrocar, de, ate)
+    if (!atualizaOsMesmosDias && !(await confirmar('Buscar nas integrações substituirá os relatórios atuais de vendas e de recebimentos. As conciliações manuais são mantidas. Deseja continuar?'))) return
     setError('')
     const [erroTrier, erroPaggpix, cielo] = await Promise.all([
       fetchTrierApi(de, ate, { agrupado: true }),
       fetchPaggpixApi(de, ate, { agrupado: true }),
-      comCielo ? fetchCieloApi(de, ate, { agrupado: true }) : null,
+      comCielo ? fetchCieloApi(de, ate, { agrupado: true, mesmosDias: atualizaOsMesmosDias }) : null,
     ])
     const erros = [erroTrier && `Trier: ${erroTrier}`, erroPaggpix && `PaggPix: ${erroPaggpix}`, cielo?.erro && `Cielo: ${cielo.erro}`].filter(Boolean)
     if (erros.length) setError(erros.join(' · '))
@@ -1849,9 +1870,9 @@ export default function App() {
 
   const recuperaveis = recuperarDoHistorico(reconciliationHistory, files.trier?.rows, { manualMatches, manualUnmatches, returnMatches })
 
-  function recuperarConciliacoes() {
+  async function recuperarConciliacoes() {
     const { total, refazer } = recuperaveis
-    if (!window.confirm(`Recuperar ${total} conciliação(ões) manual(is) pelo histórico? O que está conciliado hoje não muda.`)) return
+    if (!(await confirmar(`Recuperar ${total} conciliação(ões) manual(is) pelo histórico? O que está conciliado hoje não muda.`))) return
     const nextUnmatches = { ...manualUnmatches, ...recuperaveis.manualUnmatches }
     const nextMatches = { ...manualMatches, ...recuperaveis.manualMatches }
     const nextReceipts = { ...manualReceipts, ...recuperaveis.manualReceipts }
@@ -1917,7 +1938,7 @@ export default function App() {
     }
   }
 
-  function handleUnconcile(row) {
+  async function handleUnconcile(row) {
     if (!row?.sale || !row?.recebimento) return
     const saleKey = reconciliationSaleKey(row.sale)
     const saleKeys = row.manualMatchSaleKeys?.length ? row.manualMatchSaleKeys : [saleKey]
@@ -1926,7 +1947,7 @@ export default function App() {
     const receiptKeys = receipts.map(reconciliationReceiptKey).filter(Boolean)
     if (!saleKey || !receiptKeys.length) return
     const saleLabel = sales.length > 1 ? `${sales.length} vendas (${sales.map((item) => item.numero).join(', ')})` : row.sale.numero ? `venda ${row.sale.numero}` : 'esta venda'
-    if (!window.confirm(`Desconciliar ${saleLabel}? As vendas voltarão para “Sem recebimento” e o recebimento para “Sem venda”.`)) return
+    if (!(await confirmar(`Desconciliar ${saleLabel}? As vendas voltarão para “Sem recebimento” e o recebimento para “Sem venda”.`))) return
     const pairSaleKeys = (pair) => pair.saleKeys || [pair.saleKey]
     const pairReceiptKeys = (pair) => pair.receiptKeys || [pair.receiptKey]
     const nextMatches = Object.fromEntries(Object.entries(manualMatches).filter(([, pair]) => !pairSaleKeys(pair).some((key) => saleKeys.includes(key)) && !pairReceiptKeys(pair).some((key) => receiptKeys.includes(key))))
@@ -1947,7 +1968,7 @@ export default function App() {
     if (recalculateWithOverrides(next, manualMatches, manualReceipts, 'pendencias')) appendReconciliationHistory('restore', sale, receipt, 'O bloqueio manual foi removido e o cálculo automático foi executado novamente.')
   }
 
-  function handleManualMatch(saleList, receiptList) {
+  async function handleManualMatch(saleList, receiptList) {
     const sales = (Array.isArray(saleList) ? saleList : [saleList]).filter(Boolean)
     const receipts = (Array.isArray(receiptList) ? receiptList : [receiptList]).filter(Boolean).map((item) => ({ ...item, fonte: item.fonte || 'Manual' }))
     if (!sales.length || !receipts.length) return
@@ -1958,7 +1979,7 @@ export default function App() {
     const internalPaymentTotal = sales.length === 1 && sales[0].splitPayment ? (sales[0].paymentBreakdown ?? []).filter((payment) => !['PIX', 'CARTAO'].includes(payment.forma)).reduce((sum, payment) => sum + Number(payment.valor || 0), 0) : 0
     const accountedTotal = receiptTotal + internalPaymentTotal
     const salesLabel = sales.length > 1 ? `${sales.length} vendas (${sales.map((item) => item.numero).join(', ')})` : `a venda ${sales[0].numero}`
-    if (!window.confirm(`Conciliar manualmente ${salesLabel}, somando ${formatMoney(salesTotal)}, com ${receipts.length} recebimento(s), totalizando ${formatMoney(receiptTotal)}${internalPaymentTotal ? `, mais ${formatMoney(internalPaymentTotal)} já informado pela Trier em dinheiro/forma não eletrônica` : ''}? Diferença: ${formatMoney(salesTotal - accountedTotal)}. Vínculos anteriores com esses registros serão substituídos.`)) return
+    if (!(await confirmar(`Conciliar manualmente ${salesLabel}, somando ${formatMoney(salesTotal)}, com ${receipts.length} recebimento(s), totalizando ${formatMoney(receiptTotal)}${internalPaymentTotal ? `, mais ${formatMoney(internalPaymentTotal)} já informado pela Trier em dinheiro/forma não eletrônica` : ''}? Diferença: ${formatMoney(salesTotal - accountedTotal)}. Vínculos anteriores com esses registros serão substituídos.`))) return
     const pairSaleKeys = (pair) => pair.saleKeys || [pair.saleKey]
     const pairReceiptKeys = (pair) => pair.receiptKeys || [pair.receiptKey]
     const overlaps = (pair) => pairSaleKeys(pair).some((key) => saleKeys.includes(key)) || pairReceiptKeys(pair).some((key) => receiptKeys.includes(key))
@@ -1975,20 +1996,20 @@ export default function App() {
     if (row?.sale && row.trocaSugerida) handleManualMatch(row.sale, row.trocaSugerida.receipt)
   }
 
-  function handleRejectSwap(row) {
+  async function handleRejectSwap(row) {
     const troca = row?.trocaSugerida
     if (!row?.sale || !troca) return
-    if (!window.confirm(`A venda ${row.sale.numero} não foi paga com o Pix das ${troca.receipt.hora}? A sugestão sai e o Pix fica livre para outra venda.`)) return
+    if (!(await confirmar(`A venda ${row.sale.numero} não foi paga com o Pix das ${troca.receipt.hora}? A sugestão sai e o Pix fica livre para outra venda.`))) return
     const { saleKey, receiptKey } = troca
     const nextUnmatches = { ...manualUnmatches, [`troca|${saleKey}|${receiptKey}`]: { recusaDeTroca: true, saleKey, receiptKey, createdAt: new Date().toISOString() } }
     if (recalculateWithOverrides(nextUnmatches, manualMatches, manualReceipts, tab)) appendReconciliationHistory('note', row.sale, troca.receipt, `Não foi troca de cartão por Pix (Pix das ${troca.receipt.hora}).`)
   }
 
-  function handleConfirmReturn(row) {
+  async function handleConfirmReturn(row) {
     const sale = row?.sale
     const returnedSale = row?.returnSuggestion?.closest
     if (!sale || !returnedSale) return
-    if (!window.confirm(`Confirmar que a venda ${sale.numero}, de ${formatMoney(sale.valor)}, corresponde à devolução ${returnedSale.numero}, de ${formatMoney(Math.abs(returnedSale.valor))}? A venda sairá de “Sem recebimento”.`)) return
+    if (!(await confirmar(`Confirmar que a venda ${sale.numero}, de ${formatMoney(sale.valor)}, corresponde à devolução ${returnedSale.numero}, de ${formatMoney(Math.abs(returnedSale.valor))}? A venda sairá de “Sem recebimento”.`))) return
     const saleKey = reconciliationSaleKey(sale)
     const returnSaleKey = reconciliationSaleKey(returnedSale)
     const nextReturnMatches = { ...returnMatches, [saleKey]: { saleKey, returnSaleKey, createdAt: new Date().toISOString() } }
@@ -1999,10 +2020,10 @@ export default function App() {
     }
   }
 
-  function handleRestoreReturn(row) {
+  async function handleRestoreReturn(row) {
     const saleKey = row?.returnMatchSaleKey || (row?.sale ? reconciliationSaleKey(row.sale) : '')
     if (!saleKey || !returnMatches[saleKey]) return
-    if (!window.confirm(`Desfazer a conciliação da venda ${row.sale.numero} com a devolução ${row.returnedSale?.numero || ''}? A venda voltará para “Sem recebimento”.`)) return
+    if (!(await confirmar(`Desfazer a conciliação da venda ${row.sale.numero} com a devolução ${row.returnedSale?.numero || ''}? A venda voltará para “Sem recebimento”.`))) return
     const nextReturnMatches = { ...returnMatches }
     delete nextReturnMatches[saleKey]
     if (recalculateWithOverrides(manualUnmatches, manualMatches, manualReceipts, 'sem_recebimento', nextReturnMatches)) {
@@ -2141,6 +2162,7 @@ export default function App() {
       {tab === 'pagamento_misto' && <SalesTable key="pagamento_misto" viewKey="pagamento_misto" rows={results.filter((row) => row.sale.splitPayment)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'conciliada' && <SalesTable key="conciliada" viewKey="conciliada" rows={results.filter((row) => row.status === 'CONCILIADA')} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'manuais' && <><p className="manual-tab-note">Vendas do período carregado em que você escolheu o recebimento ou a devolução. Para ver as de outros dias, busque o período.</p><SalesTable key="manuais" viewKey="manuais" rows={results.filter(ehEscolhaManual)} staff={staff} onUnconcile={handleUnconcile} onRestoreReturn={handleRestoreReturn} /></>}{tab === 'arredondamento' && <SalesTable key="arredondamento" viewKey="arredondamento" rows={results.filter((row) => row.status === 'DIVERGENCIA' && row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'divergencia' && <SalesTable key="divergencia" viewKey="divergencia" rows={results.filter((row) => row.status === 'DIVERGENCIA' && !row.arredondamento)} staff={staff} onUnconcile={handleUnconcile} />}{tab === 'sem_recebimento' && <SalesTable key="sem_recebimento" viewKey="sem_recebimento" rows={results.filter((row) => row.status === 'SEM_RECEBIMENTO')} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_recebimento" staff={staff} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} onConfirmSwap={handleConfirmSwap} onRejectSwap={handleRejectSwap} />}{tab === 'devolucao' && <SalesTable key="devolucao" viewKey="devolucao" rows={results.filter((row) => ['DEVOLUCAO', 'DEVOLUCAO_CONCILIADA'].includes(row.status))} staff={staff} onRestoreReturn={handleRestoreReturn} />}{tab === 'sem_venda' && <NoSaleTable key="sem_venda" viewKey="sem_venda" rows={noSale} markers={analystMarkers} onSaveMarker={saveAnalystMarker} onRemoveMarker={removeAnalystMarker} onSetMarkers={setAnalystMarkerGroup} markerKind="sem_venda" staff={staff} onRestore={handleRestoreReconciliation} />}{tab === 'crediario_cartao' && <><ClosingCreditSummary groups={fechamentoCrediario} /><NoSaleTable key="crediario_cartao" viewKey="crediario_cartao" rows={crediarioCartao} staff={staff} /></>}
     </section>}
     {investigatingCase && <InvestigationModal entry={investigatingCase} files={files} results={results} noSale={noSale} manualReceipts={manualReceipts} toleranceHours={toleranceHours} history={reconciliationHistory} staff={staff} onClose={() => setInvestigatingCase(null)} onMatch={handleManualMatch} onUnconcile={handleUnconcile} onRestore={handleRestoreReconciliation} onConfirmReturn={handleConfirmReturn} onAddNote={handleInvestigationNote} onConfirmSwap={handleConfirmSwap} onRejectSwap={handleRejectSwap} />}
+    <JanelaDeConfirmacao />
     <footer className="app-footer"><img src={assetPath('pharmamind-logo.png')} alt="PharmaMind" /><span>Conciliação segura, simples e local.</span></footer>
   </div></main>
 }

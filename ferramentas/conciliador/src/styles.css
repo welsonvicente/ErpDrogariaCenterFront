@@ -1170,3 +1170,14 @@ button.resumo-linha:hover { border-radius: 8px; background: #f5faeb; }
 .itens-aviso { margin: 0; padding: 22px 16px; font-size: 13px; }
 .itens-aviso.erro p { margin: 0 0 10px; color: #a3241b; }
 .itens-aviso button { border: 1px solid #cfdcd8; border-radius: 9px; background: white; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
+
+.confirma-fundo { display: grid; position: fixed; z-index: 300; inset: 0; place-items: center; background: rgba(31, 13, 18, .52); padding: 14px; backdrop-filter: blur(4px); }
+.confirma-janela { width: min(460px, 100%); max-height: 88vh; overflow-y: auto; border-radius: 16px; background: white; padding: 16px 18px; color: var(--ink); box-shadow: 0 25px 60px rgba(31, 13, 18, .3); }
+.confirma-janela header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.confirma-janela h3 { margin: 0; font-size: 17px; }
+.confirma-fechar { width: 30px; height: 30px; border: 0; border-radius: 8px; background: #f2f5f4; color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.confirma-janela p { margin: 12px 0 18px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.confirma-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.confirma-botoes button { min-width: 120px; min-height: 42px; border-radius: 11px; padding: 8px 16px; font-size: 13px; font-weight: 850; cursor: pointer; }
+.confirma-cancelar { border: 1px solid #cfdcd8; background: white; color: var(--ink); }
+.confirma-continuar { border: 1px solid var(--brand-red); background: var(--brand-red); color: white; }
