@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { buscarItensDaVendaTrier, temServidor } from './armazenamento.js'
 import { formatMoney } from './reconciliation.js'
+import CopiarNumero from './CopiarNumero.jsx'
 
 /** Venda já aberta nesta visita não é buscada de novo no Trier. */
 const jaBuscadas = new Map()
@@ -13,18 +14,21 @@ const dataIso = (data) => {
 
 /**
  * O número da venda, clicável: abre os produtos vendidos, lidos do Trier na hora. Vale para venda que veio da API ou da
- * planilha (o número e o dia são os mesmos). Sem login no PharmaMind ou sem data, fica só o texto.
+ * planilha (o número e o dia são os mesmos). Sem login no PharmaMind ou sem data, não abre produtos: fica o texto e o botão
+ * de copiar.
  */
 export default function NumeroDaVenda({ venda, rotulo }) {
   const [aberta, setAberta] = useState(false)
   const numero = String(venda?.numero ?? '').split('#')[0]
   const data = dataIso(venda?.data)
   const texto = rotulo ?? numero
-  if (!/^\d+$/.test(numero) || !data || !temServidor()) return texto
-  return <>
-    <button type="button" className="venda-link" title="Ver os produtos desta venda" onClick={() => setAberta(true)}>{texto}</button>
+  if (!/^\d+$/.test(numero)) return texto
+  const temProdutos = Boolean(data) && temServidor()
+  return <span className="venda-numero">
+    {temProdutos ? <button type="button" className="venda-link" title="Ver os produtos desta venda" onClick={() => setAberta(true)}>{texto}</button> : texto}
+    <CopiarNumero numero={numero} />
     {aberta && <ProdutosDaVenda numero={numero} data={data} devolucao={Boolean(venda.isDev)} onClose={() => setAberta(false)} />}
-  </>
+  </span>
 }
 
 function ProdutosDaVenda({ numero, data, devolucao, onClose }) {

@@ -748,7 +748,7 @@
 .pending-filter-list button.active { border-color: var(--brand-red); background: var(--brand-red); color: white; }
 .pending-center-layout { display: grid; gap: 13px; }
 .pending-case-list { display: grid; gap: 8px; align-content: start; }
-.pending-case { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; width: 100%; border: 1px solid #dceae6; border-left: 4px solid #bac6c3; border-radius: 14px; background: white; padding: 12px; color: var(--ink); text-align: left; box-shadow: 0 5px 15px rgba(69, 28, 36, .035); }
+.pending-case { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; width: 100%; border: 1px solid #dceae6; border-left: 4px solid #bac6c3; border-radius: 14px; background: white; padding: 12px; color: var(--ink); text-align: left; cursor: pointer; box-shadow: 0 5px 15px rgba(69, 28, 36, .035); }
 .pending-case:hover { border-color: #cce8e1; transform: translateY(-1px); box-shadow: 0 9px 20px rgba(94, 22, 36, .08); }
 .pending-case.priority-1 { border-left-color: var(--brand-red); }
 .pending-case.priority-2 { border-left-color: #e5a200; }
@@ -762,7 +762,8 @@
 .priority-2 .pending-priority { background: #fff2d2; color: #906000; }
 .pending-case-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .pending-case-main > strong { color: var(--brand-red-dark); font-size: 8px; letter-spacing: .04em; text-transform: uppercase; }
-.pending-case-main > b { font-size: 12px; }
+.pending-case-titulo { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.pending-case-titulo > button:first-child { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pending-case-main > small { overflow: hidden; color: var(--muted); font-size: 8.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .pending-case-main > .pending-review-note { margin-top: 3px; border-radius: 7px; background: #effbd7; padding: 5px 7px; color: #557700; font-weight: 800; white-space: normal; }
 .pending-case-main > .pending-split-note { margin-top: 3px; border-radius: 7px; background: #fff0bf; padding: 5px 7px; color: #805600; font-weight: 850; white-space: normal; }
@@ -1181,3 +1182,11 @@ button.resumo-linha:hover { border-radius: 8px; background: #f5faeb; }
 .confirma-botoes button { min-width: 120px; min-height: 42px; border-radius: 11px; padding: 8px 16px; font-size: 13px; font-weight: 850; cursor: pointer; }
 .confirma-cancelar { border: 1px solid #cfdcd8; background: white; color: var(--ink); }
 .confirma-continuar { border: 1px solid var(--brand-red); background: var(--brand-red); color: white; }
+
+/* Botão de copiar o número da venda. A área de toque é maior que o desenho (margem negativa não mexe nas linhas). */
+.venda-numero { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.copiar-numero { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 30px; height: 30px; margin: -6px 0; border: 1px solid #dceae6; border-radius: 8px; background: white; padding: 0 6px; color: var(--brand-red-dark); font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer; }
+.copiar-numero svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copiar-numero:hover { background: #f2faef; }
+.copiar-numero.copiado { border-color: var(--brand-green); background: #effbd7; }
+.copiar-aviso { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
