@@ -490,6 +490,8 @@ export const escalaService = {
   async capacidade(inicio: string, fim: string, modelo?: ModeloEscala) {
     return (await api.get<CapacidadeEquipe>('/escalas/capacidade', { params: { inicio, fim, ...(modelo ? { modelo } : {}) } })).data;
   },
+  /** Escala pronta de planilha: entra como rascunho. */
+  importar: (corpo: { nome: string; dataInicio: string; dataFim: string; turnos: object[]; novosColaboradores: object[] }) => api.post<DetalheEscala>('/escalas/importar', corpo).then((r) => r.data),
   async gerar(entrada: GerarEscalaEntrada) {
     return (await api.post<DetalheEscala>('/escalas/gerar', entrada)).data;
   },

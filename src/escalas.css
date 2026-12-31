@@ -425,3 +425,10 @@ textarea.es-area { width: 100%; min-height: 70px; resize: vertical; font: inheri
 .es-he { background: #e8efff; color: #1d3f9c; border-radius: 999px; padding: 1px 7px; font-weight: 700; font-size: 11px; margin-left: 4px; }
 .es-he.menos { background: #fde4e6; color: #7a1219; }
 .es-rm-rodape th, .es-rm-rodape td { border-top: 1px solid var(--line); font-weight: 700; }
+
+/* Importar planilha: um nome da planilha por linha, com a pessoa do sistema ao lado. */
+.es-importar-nomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.es-importar-nomes > label { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 8px; margin: 0; }
+.es-importar-nomes select { width: 100%; }
+.es-importar-nomes > label.sem-pessoa select { border-color: #d89700; background: #fff9e8; }
+.es-importar-nomes > label.repetido select { border-color: #c0392b; }

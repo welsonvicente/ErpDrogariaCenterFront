@@ -11,7 +11,7 @@ import { FolgasPage } from './FolgasPage';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../services/folgasService', () => ({
-  folgasService: { get: vi.fn(), save: vi.fn() },
+  folgasService: { get: vi.fn(), save: vi.fn(), daEscala: vi.fn() },
 }));
 vi.mock('../services/funcionarioService', () => ({
   funcionarioService: { list: vi.fn().mockResolvedValue([]) },
@@ -29,8 +29,37 @@ describe('FolgasPage', () => {
   beforeEach(() => {
     vi.mocked(folgasService.get).mockReset();
     vi.mocked(folgasService.save).mockReset();
+    vi.mocked(folgasService.daEscala).mockReset();
+    vi.mocked(folgasService.daEscala).mockResolvedValue([]);
     vi.mocked(funcionarioService.list).mockReset();
     vi.mocked(funcionarioService.list).mockResolvedValue([]);
+  });
+
+  it('mostra ao funcionário as folgas da escala, mesmo sem estar no banco de folgas', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      usuario: { id: 'usuario-1', nome: 'Ana', email: null, perfil: 'FUNCIONARIO' },
+    } as ReturnType<typeof useAuth>);
+    vi.mocked(folgasService.get).mockResolvedValue({ estado: estadoFolgasVazio(), versao: 0 });
+    vi.mocked(folgasService.daEscala).mockResolvedValue([{ usuarioId: 'usuario-1', nome: 'Ana', data: amanhaIso(), tipo: 'FOLGA', ferias: false, publicada: true }]);
+
+    renderizar();
+
+    const [, mes, dia] = amanhaIso().split('-');
+    expect(await screen.findByText(new RegExp(`, ${dia}/${mes}$`))).toBeInTheDocument();
+    expect(screen.getByText('Minhas folgas pela escala', { exact: false })).toBeInTheDocument();
+  });
+
+  it('mostra à gestão quem folga pela escala, marcando o que não foi publicado', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      usuario: { id: 'admin-1', nome: 'Gestora', email: 'gestora@teste.local', perfil: 'ADMIN' },
+    } as ReturnType<typeof useAuth>);
+    vi.mocked(folgasService.get).mockResolvedValue({ estado: estadoFolgasVazio(), versao: 0 });
+    vi.mocked(folgasService.daEscala).mockResolvedValue([{ usuarioId: 'u2', nome: 'Bia', data: amanhaIso(), tipo: 'FOLGA', ferias: false, publicada: false }]);
+
+    renderizar();
+
+    expect((await screen.findAllByText('Bia *')).length).toBe(2); // no mês e em "Amanhã"
+    expect(screen.getByText(/ainda não publicada/)).toBeInTheDocument();
   });
 
   it('renderiza a gestão como tela React nativa, sem iframe', async () => {

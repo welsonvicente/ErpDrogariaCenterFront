@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import * as XLSX from 'xlsx';
 import { DefinirPinGestorModal } from '../components/DefinirPinGestorModal';
 import { FerramentaShell } from '../components/FerramentaShell';
+import { FolgasDaEquipeNaEscala, MinhasFolgasDaEscala } from '../components/folgas/FolgasDaEscala';
 import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { folgasService } from '../services/folgasService';
@@ -10,6 +11,7 @@ import type { Funcionario } from '../types';
 import {
   estadoFolgasVazio,
   type EstadoFolgas,
+  type FolgaDaEscala,
   type FormaPagamentoFolga,
   type FolgasAfastamento,
   type StatusFolga,
@@ -114,6 +116,8 @@ export function FolgasPage() {
   const [usuarios, setUsuarios] = useState<Funcionario[]>([]);
   const [precisaPinGestor, setPrecisaPinGestor] = useState(false);
   const [modalPinAberto, setModalPinAberto] = useState(false);
+  const [folgasEscala, setFolgasEscala] = useState<FolgaDaEscala[] | null>(null);
+  const [erroFolgasEscala, setErroFolgasEscala] = useState(false);
 
   const [periodoModo, setPeriodoModo] = useState<'mes' | 'especifico'>('mes');
   const [periodoInicio, setPeriodoInicio] = useState(primeiroDiaMesIso());
@@ -161,6 +165,19 @@ export function FolgasPage() {
   }, [usuario]);
 
   useEffect(() => { void carregar(); }, [carregar]);
+  // Folgas que vêm das escalas: um ano para trás e um para a frente. Se falhar, o banco de folgas continua funcionando.
+  const usuarioId = usuario?.id;
+  useEffect(() => {
+    if (!usuarioId || precisaPinGestor) return;
+    let ativo = true;
+    const ano = Number(hojeIso().slice(0, 4));
+    const resto = hojeIso().slice(4).replace('-02-29', '-02-28');
+    setErroFolgasEscala(false);
+    folgasService.daEscala(`${ano - 1}${resto}`, `${ano + 1}${resto}`)
+      .then((lista) => { if (ativo) setFolgasEscala(lista); })
+      .catch(() => { if (ativo) { setFolgasEscala([]); setErroFolgasEscala(true); } });
+    return () => { ativo = false; };
+  }, [usuarioId, precisaPinGestor]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(''), 2600);
@@ -232,6 +249,13 @@ export function FolgasPage() {
     : [];
   const folgasPendentes = estado.daysOff.filter((item) => statusFolga(item) === 'pendente').sort((a, b) => a.date.localeCompare(b.date));
   const folgasAprovadasEm = (data: string) => estado.daysOff.filter((item) => item.date === data && statusFolga(item) === 'aprovada');
+  /** Banco de folgas + escala, sem repetir quem está nos dois. */
+  const nomesDeFolgaEm = (data: string) => {
+    const doBanco = folgasAprovadasEm(data).map((item) => estado.employees.find((e) => e.id === item.employeeId));
+    const jaListados = new Set(doBanco.map((e) => e?.usuarioId));
+    const daEscala = (folgasEscala ?? []).filter((f) => f.data === data && f.tipo === 'FOLGA' && !jaListados.has(f.usuarioId));
+    return [...doBanco.map((e) => e?.name ?? '—'), ...daEscala.map((f) => `${f.nome}${f.publicada ? '' : ' *'}`)].join(', ') || 'Ninguém';
+  };
   const resumoAtestados = estado.employees.map((colaborador) => {
     const atestados = estado.leaves.filter((item) => item.employeeId === colaborador.id && item.type === 'atestado' && dentroDoPeriodo(item.startDate));
     return { colaborador, quantidade: atestados.length, dias: atestados.reduce((total, item) => total + diasInclusivos(item.startDate, item.endDate), 0) };
@@ -482,6 +506,8 @@ export function FolgasPage() {
     if (estado.blockedWeekdays.some((item) => item.weekday === weekday)) return `Toda ${DIAS_SEMANA[weekday]} está bloqueada para folgas.`;
     if (estado.leaves.some((item) => item.employeeId === employeeId && data >= item.startDate && data <= item.endDate)) return 'Você está afastado nessa data.';
     if (estado.daysOff.some((item) => item.date === data && folgaAtiva(item))) return 'Já existe uma folga agendada nessa data.';
+    const usuarioDoColaborador = estado.employees.find((item) => item.id === employeeId)?.usuarioId;
+    if (folgasEscala?.some((f) => f.data === data && f.publicada && f.usuarioId === usuarioDoColaborador)) return 'Você já está de folga nesse dia pela escala.';
     return '';
   }
 
@@ -547,6 +573,13 @@ export function FolgasPage() {
     return estado.daysOff.filter((item) => folgaAtiva(item) && item.date >= faixa.inicio && item.date <= faixa.fim).sort((a, b) => a.date.localeCompare(b.date));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consultaTipo, consultaDia, consultaMes, consultaInicio, consultaFim, estado.daysOff]);
+
+  // Na consulta entram também as folgas da escala, sem repetir quem já aparece pelo banco de folgas.
+  const faixaConsulta = intervaloConsulta();
+  const doBancoNaConsulta = new Set(folgasConsultadas.map((item) => `${estado.employees.find((e) => e.id === item.employeeId)?.usuarioId}|${item.date}`));
+  const escalaConsultada = faixaConsulta.fim < faixaConsulta.inicio ? [] : (folgasEscala ?? []).filter(
+    (f) => f.tipo === 'FOLGA' && f.data >= faixaConsulta.inicio && f.data <= faixaConsulta.fim && !doBancoNaConsulta.has(`${f.usuarioId}|${f.data}`),
+  );
 
   function dadosRelatorio(chave: Relatorio): { titulo: string; cabecalhos: string[]; linhas: CelulaRelatorio[][] } {
     if (chave === 'activeLeaves') return { titulo: 'Ausências agora', cabecalhos: ['Colaborador', 'Tipo', 'Até'], linhas: afastamentosAtivos.map((item) => [nomeColaborador(item.employeeId), TIPO_AFASTAMENTO[item.type], formatarData(item.endDate)]) };
@@ -641,10 +674,11 @@ export function FolgasPage() {
 
         {!ehGestor ? (
           <section className="folgas-funcionario">
+            <MinhasFolgasDaEscala folgas={folgasEscala} erro={erroFolgasEscala} />
             {!colaboradorAtual ? (
               <div className="card folgas-feedback">
                 <div className="folgas-feedback-icon">🪪</div>
-                <h2>Seu usuário ainda não está na escala</h2>
+                <h2>Seu usuário ainda não está no banco de folgas</h2>
                 <p>Peça para um gerente abrir “Colaboradores” nesta tela e vincular {usuario?.nome}.</p>
               </div>
             ) : (
@@ -748,17 +782,23 @@ export function FolgasPage() {
               <div className="card"><strong>{estado.employees.reduce((total, item) => total + Math.max(0, saldoDe(estado, item.id)), 0)}</strong><span>Saldo disponível</span></div>
             </div>
 
+            <FolgasDaEquipeNaEscala folgas={folgasEscala} erro={erroFolgasEscala} />
+
             <div className="folgas-grid folgas-grid--2">
               <div className="card folgas-panel">
                 <h3>🗓️ Quem está de folga</h3>
-                <div className="folgas-today"><div><span>Hoje</span><strong>{folgasAprovadasEm(hojeIso()).map((item) => nomeColaborador(item.employeeId)).join(', ') || 'Ninguém'}</strong></div><div><span>Amanhã</span><strong>{folgasAprovadasEm(amanhaIso()).map((item) => nomeColaborador(item.employeeId)).join(', ') || 'Ninguém'}</strong></div></div>
+                <div className="folgas-today"><div><span>Hoje</span><strong>{nomesDeFolgaEm(hojeIso())}</strong></div><div><span>Amanhã</span><strong>{nomesDeFolgaEm(amanhaIso())}</strong></div></div>
                 <div className="folgas-consulta">
                   <select value={consultaTipo} onChange={(e) => setConsultaTipo(e.target.value as typeof consultaTipo)}><option value="dia">Um dia</option><option value="mes">Um mês</option><option value="periodo">Período</option></select>
                   {consultaTipo === 'dia' && <input type="date" value={consultaDia} onChange={(e) => setConsultaDia(e.target.value)} />}
                   {consultaTipo === 'mes' && <input type="month" value={consultaMes} onChange={(e) => setConsultaMes(e.target.value)} />}
                   {consultaTipo === 'periodo' && <><input type="date" value={consultaInicio} onChange={(e) => setConsultaInicio(e.target.value)} /><input type="date" value={consultaFim} onChange={(e) => setConsultaFim(e.target.value)} /></>}
                 </div>
-                <div className="folgas-consulta-resultado">{folgasConsultadas.length ? folgasConsultadas.map((item) => <span key={item.id}><strong>{nomeColaborador(item.employeeId)}</strong> · {formatarData(item.date)} ({diaSemana(item.date)}){statusFolga(item) === 'pendente' ? ' · aguardando aprovação' : ''}</span>) : <Vazio>Ninguém de folga no intervalo.</Vazio>}</div>
+                <div className="folgas-consulta-resultado">
+                  {folgasConsultadas.map((item) => <span key={item.id}><strong>{nomeColaborador(item.employeeId)}</strong> · {formatarData(item.date)} ({diaSemana(item.date)}){statusFolga(item) === 'pendente' ? ' · aguardando aprovação' : ''}</span>)}
+                  {escalaConsultada.map((f) => <span key={`${f.usuarioId}-${f.data}`}><strong>{f.nome}</strong> · {formatarData(f.data)} ({diaSemana(f.data)}) · pela escala{f.publicada ? '' : ' (não publicada)'}</span>)}
+                  {!folgasConsultadas.length && !escalaConsultada.length && <Vazio>Ninguém de folga no intervalo.</Vazio>}
+                </div>
               </div>
               <div className="card folgas-panel">
                 <CabecalhoPainel titulo="Ausências agora" relatorio="activeLeaves" exportarExcel={exportarExcel} exportarPdf={exportarPdf} />

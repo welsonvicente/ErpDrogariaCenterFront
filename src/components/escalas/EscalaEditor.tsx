@@ -16,6 +16,7 @@ type SubAba = 'calendario' | 'mapa' | 'cobertura' | 'conflitos' | 'historico';
 
 const ACAO: Record<string, string> = {
   'escala.gerada': 'Escala gerada',
+  'escala.importada': 'Escala importada de planilha',
   'escala.regerada': 'Escala gerada de novo',
   'turno.editado': 'Dia alterado',
   'escala.aprovada': 'Aprovada',

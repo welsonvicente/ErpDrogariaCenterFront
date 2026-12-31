@@ -1,5 +1,5 @@
 import { api } from './api';
-import { estadoFolgasVazio, type DiaSemanaBloqueado, type EstadoFolgas } from '../types/folgas';
+import { estadoFolgasVazio, type DiaSemanaBloqueado, type EstadoFolgas, type FolgaDaEscala } from '../types/folgas';
 
 const CHAVE_FOLGAS = 'drogaria-center-folgas';
 
@@ -21,6 +21,12 @@ function normalizarEstado(valor: string | null): EstadoFolgas {
 }
 
 export const folgasService = {
+  /** Folgas que estão nas escalas. O servidor já limita: funcionário recebe só as próprias. */
+  async daEscala(inicio: string, fim: string) {
+    const { data } = await api.get<FolgaDaEscala[]>('/escalas/folgas', { params: { inicio, fim } });
+    return data;
+  },
+
   async get() {
     const { data } = await api.get<{ valor: string | null; versao: number }>(`/armazenamento/${CHAVE_FOLGAS}`);
     return { estado: normalizarEstado(data.valor), versao: data.versao };

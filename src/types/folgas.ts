@@ -73,6 +73,17 @@ export interface AuditoriaFolgas {
   timestamp: string;
 }
 
+/** Folga ou ausência marcada numa escala (só leitura: não gasta crédito do banco de folgas). */
+export interface FolgaDaEscala {
+  usuarioId: string;
+  nome: string;
+  data: string;
+  tipo: 'FOLGA' | 'AUSENCIA';
+  ferias: boolean;
+  /** `false`: a escala ainda é rascunho — só a gestão enxerga. */
+  publicada: boolean;
+}
+
 export interface EstadoFolgas {
   employees: FolgasColaborador[];
   credits: FolgasCredito[];

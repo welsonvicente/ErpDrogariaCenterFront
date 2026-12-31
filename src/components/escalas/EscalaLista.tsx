@@ -5,6 +5,7 @@ import { avisosDoModelo, cargaDoModelo, fmtDataCompleta, hojeISO, segundaDaSeman
 
 const diferencaEmDias = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 import { EscalaCapacidade } from './EscalaCapacidade';
+import { EscalaImportar } from './EscalaImportar';
 import { Modal } from './Modal';
 import { AvisosTrabalhistas, SeletorModelo } from './ModeloEscolha';
 
@@ -45,6 +46,8 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
   const [renomeando, setRenomeando] = useState<Escala | null>(null);
   const [excluindo, setExcluindo] = useState<Escala | null>(null);
   const [recarga, setRecarga] = useState(0);
+  const [importando, setImportando] = useState(false);
+  const [aviso, setAviso] = useState('');
 
   useEffect(() => {
     let vivo = true;
@@ -81,6 +84,11 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
               ⚡ Gerar automaticamente
             </button>
           )}
+          {!simulacao && (
+            <button type="button" className="btn-ghost" onClick={() => { setAviso(''); setImportando(true); }} title="Subir uma escala pronta em Excel">
+              📤 Importar planilha
+            </button>
+          )}
           <button type="button" className={simulacao ? 'btn-primary' : 'btn-ghost'} onClick={() => setNova('manual')}>
             {simulacao ? 'Nova simulação' : 'Nova escala'}
           </button>
@@ -90,6 +98,7 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
       {!simulacao && lista && <EscalaCapacidade inicio={inicioSugerido(lista)} fim={somarDias(inicioSugerido(lista), 6)} />}
 
       {erro && <p className="es-erro">{erro}</p>}
+      {aviso && <p className="es-dica" role="status">{aviso}</p>}
       {!lista && !erro && <p className="es-dica">Carregando…</p>}
       {lista && lista.length === 0 && <p className="es-dica">{simulacao ? 'Nenhuma simulação ainda. Crie uma para testar cenários sem mexer na escala oficial.' : 'Nenhuma escala ainda. Clique em “Nova escala” para o sistema gerar a primeira.'}</p>}
       {lista && lista.length > 0 && (
@@ -136,6 +145,22 @@ export function EscalaLista({ simulacao = false, onAbrir, versao }: Props) {
           onFechar={() => setExcluindo(null)}
           onExcluida={() => {
             setExcluindo(null);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      )}
+
+      {importando && (
+        <EscalaImportar
+          onFechar={() => {
+            setImportando(false);
+            setRecarga((n) => n + 1);
+          }}
+          onImportada={(ids) => {
+            setImportando(false);
+            // uma escala: abre direto para conferir; várias: ficam na lista
+            if (ids.length === 1) return onAbrir(ids[0]);
+            setAviso(`${ids.length} escalas importadas como rascunho. Abra cada uma, confira e publique.`);
             setRecarga((n) => n + 1);
           }}
         />

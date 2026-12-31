@@ -1580,6 +1580,25 @@ table.data-table th {
 .folgas-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .folgas-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .folgas-card-lista, .folgas-panel { padding: 24px; min-width: 0; }
+.folgas-escala { margin-bottom: 20px; }
+.folgas-escala-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.folgas-panel .folgas-escala-topo h3 { margin: 0; }
+.folgas-escala-topo select { max-width: 100%; }
+.folgas-escala-mes { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.folgas-escala-mes strong { min-width: 130px; text-align: center; }
+.folgas-escala-mes strong::first-letter { text-transform: uppercase; }
+.folgas-escala-mes button { width: 32px; height: 32px; border: 1px solid var(--line); background: #fff; color: var(--teal-deep); border-radius: 8px; font-size: 18px; cursor: pointer; }
+.folgas-escala-dica, .folgas-escala-rascunho { margin: 0 0 10px; color: var(--ink-soft); font-size: 12px; }
+.folgas-escala-totais { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; font-size: 12px; color: var(--ink-soft); }
+.folgas-escala-totais strong { color: var(--ink); }
+.folgas-escala-ausencia { padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; background: var(--mint); font-size: 12px; }
+.folgas-escala-dias { max-height: 360px; overflow-y: auto; }
+.folgas-escala-dia { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.folgas-escala-dia > span { flex: 0 0 78px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.folgas-escala-dia.passado { opacity: .5; }
+.folgas-escala-dia.hoje > span { color: var(--teal-deep); }
+.folgas-escala-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.folgas-escala-chip { padding: 4px 9px; border-radius: 999px; background: var(--mint); font-size: 12px; color: var(--ink); }
 .folgas-card-lista h3, .folgas-panel h3 { margin: 0 0 16px; font-size: 15px; }
 .folgas-list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .folgas-list-row:last-child { border-bottom: 0; }
