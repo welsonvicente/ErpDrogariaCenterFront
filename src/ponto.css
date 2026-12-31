@@ -18,6 +18,15 @@
 .pt-fraco { color: var(--ink-soft); }
 .pt-sub { display: block; color: var(--ink-soft); font-weight: 400; font-size: 12px; }
 .pt-tabela-rolagem { overflow-x: auto; }
+.pt-resumo { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.pt-resumo span { padding: 6px 10px; border-radius: 8px; background: var(--mint); font-size: 12.5px; color: var(--ink-soft); }
+.pt-resumo strong { color: var(--ink); }
+.pt-previsto { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 11.5px; }
+.pt-marca { display: block; width: fit-content; margin: 3px 0 0 auto; padding: 2px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.pt-marca--ok { background: var(--mint); color: var(--teal-deep); }
+.pt-marca--aviso { background: #fdf1d6; color: #8a5a00; }
+.pt-marca--erro { background: #fdecec; color: #a12020; }
+.pt-marca--neutro { background: #eef1f0; color: var(--ink-soft); }
 table.pt-tabela { min-width: 100%; font-size: 13.5px; }
 table.pt-tabela td { vertical-align: middle; }
 .pt-dir { text-align: right; white-space: nowrap; }

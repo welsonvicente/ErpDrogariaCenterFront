@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { baixarBlob } from '../../utils/critica/baixar';
 import { agoraParaCampo, campoParaIso, celulaCsv, formatarDia, formatarMes, mesAtual } from '../../utils/ponto/formatar';
 import { formatarMinutos, mensagemDeErroPonto, pontoService, ROTULO_TIPO, type BatidaDoDia, type ColaboradorPonto, type Espelho, type TipoBatida } from '../../services/pontoService';
+import { textoDoPrevisto, marcasDoDia } from '../../utils/ponto/escala';
 import { FotoDaBatida } from './FotoDaBatida';
 
 const TIPOS_LANCAMENTO: Array<Exclude<TipoBatida, 'CANCELAMENTO'>> = ['ENTRADA', 'SAIDA_INTERVALO', 'RETORNO_INTERVALO', 'SAIDA'];
@@ -96,6 +97,14 @@ export function PontoEspelho() {
       }
     }
     linhas.push('', ['Total trabalhado', formatarMinutos(espelho.totalMinutos)].join(';'));
+    const resumo = espelho.resumoEscala;
+    if (resumo?.temEscala) {
+      linhas.push('', ['Data', 'Escala', 'Trabalhado', 'Situação'].join(';'));
+      for (const d of espelho.dias) {
+        linhas.push([d.dia.split('-').reverse().join('/'), textoDoPrevisto(d.previsto), formatarMinutos(d.minutos), marcasDoDia(d.comparacao).map((m) => m.texto).join(', ')].map(celulaCsv).join(';'));
+      }
+      linhas.push('', ['Atrasos', formatarMinutos(resumo.atrasoMin)].join(';'), ['Saídas antecipadas', formatarMinutos(resumo.saidaAntecipadaMin)].join(';'), ['Horas extras', formatarMinutos(resumo.extraMin)].join(';'), ['Horas devendo', formatarMinutos(resumo.devendoMin)].join(';'), ['Faltas', resumo.faltas].join(';'), ['Trabalho em folga', formatarMinutos(resumo.minutosNaFolga)].join(';'));
+    }
     // BOM no começo para o Excel abrir os acentos certos.
     baixarBlob(new Blob([`﻿${linhas.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), `espelho-ponto-${espelho.usuario.nome.replace(/\s+/g, '-')}-${espelho.mes}.csv`);
   }
@@ -141,6 +150,18 @@ export function PontoEspelho() {
         <p className="pt-dica">Nenhuma batida de {espelho.usuario.nome} em {formatarMes(espelho.mes)}.</p>
       ) : (
         <>
+          {espelho.resumoEscala?.temEscala ? (
+            <div className="pt-resumo" aria-label="Comparação com a escala">
+              <span>Atrasos <strong>{formatarMinutos(espelho.resumoEscala.atrasoMin)}</strong></span>
+              <span>Saiu antes <strong>{formatarMinutos(espelho.resumoEscala.saidaAntecipadaMin)}</strong></span>
+              <span>Hora extra <strong>{formatarMinutos(espelho.resumoEscala.extraMin)}</strong></span>
+              <span>Devendo <strong>{formatarMinutos(espelho.resumoEscala.devendoMin)}</strong></span>
+              <span>Faltas <strong>{espelho.resumoEscala.faltas}</strong></span>
+              <span>Trabalho em folga <strong>{formatarMinutos(espelho.resumoEscala.minutosNaFolga)}</strong></span>
+            </div>
+          ) : (
+            <p className="pt-dica">Sem escala publicada neste mês: não há com o que comparar.</p>
+          )}
           <div className="pt-tabela-rolagem">
             <table className="data-table pt-tabela">
               <thead>
@@ -153,7 +174,10 @@ export function PontoEspelho() {
               <tbody>
                 {espelho.dias.map((d) => (
                   <tr key={d.dia} className={d.incompleto ? 'pt-incompleto' : ''}>
-                    <td>{formatarDia(d.dia)}</td>
+                    <td>
+                      {formatarDia(d.dia)}
+                      {d.previsto && <small className="pt-previsto">{textoDoPrevisto(d.previsto)}</small>}
+                    </td>
                     <td>
                       <div className="pt-hoje-batidas">
                         {d.batidas.map((b) => (
@@ -172,7 +196,10 @@ export function PontoEspelho() {
                     </td>
                     <td className="pt-dir">
                       <strong>{formatarMinutos(d.minutos)}</strong>
-                      {d.incompleto && <small className="pt-alerta"> incompleto</small>}
+                      {d.incompleto && !d.previsto && <small className="pt-alerta"> incompleto</small>}
+                      {marcasDoDia(d.comparacao).map((m) => (
+                        <small key={m.texto} className={`pt-marca pt-marca--${m.tom}`}>{m.texto}</small>
+                      ))}
                     </td>
                   </tr>
                 ))}
@@ -187,7 +214,7 @@ export function PontoEspelho() {
               </tfoot>
             </table>
           </div>
-          <p className="pt-dica">Batidas riscadas foram canceladas (continuam no histórico). ✎ marca o que foi lançado pelo gestor. Cada ajuste guarda quem fez e por quê.</p>
+          <p className="pt-dica">Batidas riscadas foram canceladas (continuam no histórico). ✎ marca o que foi lançado pelo gestor. Cada ajuste guarda quem fez e por quê. A comparação ignora variações de até 5 min por batida (10 no dia) e serve de apoio: a folha é com o contador.</p>
         </>
       )}
 

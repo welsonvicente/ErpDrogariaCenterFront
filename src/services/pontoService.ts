@@ -71,11 +71,43 @@ export interface PessoaHoje {
   incompleto: boolean;
 }
 
+/** O combinado na escala publicada e como o dia saiu em relação a ele. */
+export interface HorarioPrevisto {
+  tipo: 'TRABALHO' | 'FOLGA' | 'AUSENCIA';
+  inicio: string | null;
+  fim: string | null;
+  intervaloInicio: string | null;
+  intervaloFim: string | null;
+}
+
+export type SituacaoDoDia = 'NO_HORARIO' | 'DIVERGENTE' | 'FALTA' | 'TRABALHOU_NA_FOLGA' | 'FOLGA' | 'INCOMPLETO' | 'EM_ANDAMENTO' | 'SEM_ESCALA';
+
+export interface ComparacaoDoDia {
+  situacao: SituacaoDoDia;
+  previstoMinutos: number;
+  atrasoMin: number;
+  saidaAntecipadaMin: number;
+  extraMin: number;
+  devendoMin: number;
+}
+
+export interface ResumoDaEscala {
+  temEscala: boolean;
+  atrasoMin: number;
+  saidaAntecipadaMin: number;
+  extraMin: number;
+  devendoMin: number;
+  faltas: number;
+  diasNaFolga: number;
+  minutosNaFolga: number;
+}
+
 export interface Espelho {
   usuario: { id: string; nome: string };
   mes: string;
   fusoHorario: string;
-  dias: Array<{ dia: string; batidas: BatidaDoDia[]; minutos: number; incompleto: boolean }>;
+  dias: Array<{ dia: string; batidas: BatidaDoDia[]; minutos: number; incompleto: boolean; previsto?: HorarioPrevisto | null; comparacao?: ComparacaoDoDia }>;
+  resumoEscala?: ResumoDaEscala;
   totalMinutos: number;
   diasIncompletos: number;
 }
