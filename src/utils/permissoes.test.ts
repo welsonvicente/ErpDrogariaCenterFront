@@ -4,7 +4,9 @@ import { CHAVES_MODULOS, modulosDaSessao, podeUsarModulo, primeiraTelaDoPainel, 
 describe('permissões por ferramenta (front)', () => {
   it('administrador abre tudo; gerente sem lista (padrão) também; funcionário sem lista, nada', () => {
     expect(modulosDaSessao({ perfil: 'ADMIN', modulos: ['GASTOS'] })).toEqual(CHAVES_MODULOS);
-    expect(modulosDaSessao({ perfil: 'GERENTE' })).toEqual(CHAVES_MODULOS);
+    // Metas e Premiações mostra pagamentos: gerente só vê se for marcado
+    expect(modulosDaSessao({ perfil: 'GERENTE' })).toEqual(CHAVES_MODULOS.filter((c) => c !== 'METAS'));
+    expect(podeUsarModulo({ perfil: 'GERENTE' }, 'METAS')).toBe(false);
     expect(modulosDaSessao({ perfil: 'FUNCIONARIO' })).toEqual([]);
     expect(modulosDaSessao(null)).toEqual([]);
   });
@@ -25,7 +27,7 @@ describe('permissões por ferramenta (front)', () => {
 
   it('resume o acesso para a lista de pessoas', () => {
     expect(resumoDeAcesso('ADMIN', null)).toBe('Todas as ferramentas');
-    expect(resumoDeAcesso('GERENTE', null)).toBe('Todas (padrão)');
+    expect(resumoDeAcesso('GERENTE', null)).toBe('Padrão de gerente');
     expect(resumoDeAcesso('FUNCIONARIO', null)).toBe('Nenhuma');
     expect(resumoDeAcesso('GERENTE', ['GASTOS'])).toBe('Gastos');
     expect(resumoDeAcesso('FUNCIONARIO', ['FISCAL', 'ESTOQUE'])).toBe('2 ferramentas');

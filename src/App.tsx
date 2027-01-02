@@ -19,6 +19,7 @@ import { ManagerCalendarioComprasPage } from './pages/ManagerCalendarioComprasPa
 import { ManagerCriticaPedidoPage } from './pages/ManagerCriticaPedidoPage';
 import { ManagerConciliadorPage } from './pages/ManagerConciliadorPage';
 import { ManagerEscalasPage } from './pages/ManagerEscalasPage';
+import { ManagerMetasPage } from './pages/ManagerMetasPage';
 import { ManagerPontoPage } from './pages/ManagerPontoPage';
 import { MinhaEscalaPage } from './pages/MinhaEscalaPage';
 import { PontoTerminalPage } from './pages/PontoTerminalPage';
@@ -238,6 +239,15 @@ function App() {
             element={
               <ProtectedRoute modulo="ESCALAS">
                 <ManagerEscalasPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Equipe — metas de venda, prêmios e fechamento do mês. */}
+          <Route
+            path="gerente/metas"
+            element={
+              <ProtectedRoute modulo="METAS">
+                <ManagerMetasPage />
               </ProtectedRoute>
             }
           />

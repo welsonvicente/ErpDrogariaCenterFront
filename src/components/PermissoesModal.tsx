@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { funcionarioService } from '../services/funcionarioService';
 import type { Funcionario } from '../types';
 import { PERFIL_LABEL } from '../types';
-import { CHAVES_MODULOS, MODULOS } from '../utils/permissoes';
+import { CHAVES_MODULOS, MODULOS, MODULOS_PADRAO_GERENTE } from '../utils/permissoes';
 
 /**
  * O Administrador escolhe, ferramenta a ferramenta, o que cada pessoa abre. Sem lista (padrão), o gerente vê tudo e o
- * funcionário não vê nada do painel. Quem decide de verdade é o backend, a cada requisição; aqui só se grava a escolha.
+ * funcionário não vê nada do painel. Metas e Premiações só aparece para quem for marcado. Quem decide de verdade é o backend, a cada requisição; aqui só se grava a escolha.
  */
 export function PermissoesModal({ pessoa, onClose, onSaved }: { pessoa: Funcionario; onClose: () => void; onSaved: (atualizado: Funcionario) => void }) {
-  const inicial = pessoa.permissoes ?? (pessoa.perfil === 'GERENTE' ? CHAVES_MODULOS : []);
+  const inicial = pessoa.permissoes ?? (pessoa.perfil === 'GERENTE' ? MODULOS_PADRAO_GERENTE : []);
   const [marcados, setMarcados] = useState<string[]>(inicial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -84,7 +84,7 @@ export function PermissoesModal({ pessoa, onClose, onSaved }: { pessoa: Funciona
             Cancelar
           </button>
           {pessoa.permissoes !== null && pessoa.permissoes !== undefined && (
-            <button type="button" className="btn-ghost" disabled={saving} onClick={() => salvar(null)} title={pessoa.perfil === 'GERENTE' ? 'Gerente volta a ver todas as ferramentas' : 'Funcionário volta a não ver nenhuma'}>
+            <button type="button" className="btn-ghost" disabled={saving} onClick={() => salvar(null)} title={pessoa.perfil === 'GERENTE' ? 'Gerente volta ao padrão (tudo, menos Metas e Premiações)' : 'Funcionário volta a não ver nenhuma'}>
               Voltar ao padrão
             </button>
           )}

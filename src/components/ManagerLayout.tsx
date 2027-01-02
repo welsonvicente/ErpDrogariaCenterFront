@@ -91,6 +91,7 @@ function montarMenu(orgSlug: string | undefined): GrupoMenu[] {
         { rotulo: 'Funcionários', icone: '🧑‍💼', para: `${org}/gerente/funcionarios`, modulo: 'FUNCIONARIOS' },
         { rotulo: 'Ponto', icone: '⏱️', para: `${org}/gerente/ponto`, modulo: 'PONTO' },
         { rotulo: 'Escalas', icone: '🗓️', para: `${org}/gerente/escalas`, modulo: 'ESCALAS' },
+        { rotulo: 'Metas e Premiações', icone: '🎯', para: `${org}/gerente/metas`, modulo: 'METAS' },
       ],
     },
     {

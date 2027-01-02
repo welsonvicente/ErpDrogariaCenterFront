@@ -16,10 +16,15 @@ export const MODULOS = [
   { chave: 'PONTO', rotulo: 'Ponto', descricao: 'Controle de ponto da equipe.' },
   { chave: 'ESCALAS', rotulo: 'Escalas', descricao: 'Geração e edição de escalas de trabalho.' },
   { chave: 'AUDITORIA', rotulo: 'Auditoria', descricao: 'Registro de quem fez o quê no sistema.' },
+  { chave: 'METAS', rotulo: 'Metas e Premiações', descricao: 'Metas de venda, comissão, prêmios e fechamento do mês (mostra valores de pagamento).' },
 ] as const;
 
 export type ModuloChave = (typeof MODULOS)[number]['chave'];
 export const CHAVES_MODULOS: ModuloChave[] = MODULOS.map((m) => m.chave);
+
+/** Ferramentas com valores de pagamento: nem o gerente "sem lista" vê; o Administrador precisa marcar a pessoa. */
+const SO_COM_LIBERACAO: ModuloChave[] = ['METAS'];
+export const MODULOS_PADRAO_GERENTE: ModuloChave[] = CHAVES_MODULOS.filter((chave) => !SO_COM_LIBERACAO.includes(chave));
 
 interface PessoaDaSessao {
   perfil: PerfilUsuario;
@@ -35,7 +40,7 @@ export function modulosDaSessao(pessoa: PessoaDaSessao | null | undefined): stri
   if (!pessoa) return [];
   if (pessoa.perfil === 'ADMIN') return [...CHAVES_MODULOS];
   if (pessoa.modulos) return pessoa.modulos;
-  return pessoa.perfil === 'GERENTE' ? [...CHAVES_MODULOS] : [];
+  return pessoa.perfil === 'GERENTE' ? [...MODULOS_PADRAO_GERENTE] : [];
 }
 
 export const podeUsarModulo = (pessoa: PessoaDaSessao | null | undefined, modulo: ModuloChave): boolean => modulosDaSessao(pessoa).includes(modulo);
@@ -55,6 +60,7 @@ const ENTRADA_DO_MODULO: Record<ModuloChave, string> = {
   PONTO: '/ponto',
   ESCALAS: '/escalas',
   AUDITORIA: '/auditoria',
+  METAS: '/metas',
 };
 
 /** Para onde mandar quem abriu uma tela que não pode ver: a primeira ferramenta liberada a ele. */
@@ -67,7 +73,7 @@ export function primeiraTelaDoPainel(orgSlug: string, pessoa: PessoaDaSessao | n
 /** Resumo curto para a lista de pessoas. */
 export function resumoDeAcesso(perfil: PerfilUsuario, permissoes: string[] | null | undefined): string {
   if (perfil === 'ADMIN') return 'Todas as ferramentas';
-  if (permissoes == null) return perfil === 'GERENTE' ? 'Todas (padrão)' : 'Nenhuma';
+  if (permissoes == null) return perfil === 'GERENTE' ? 'Padrão de gerente' : 'Nenhuma';
   if (permissoes.length === 0) return 'Nenhuma';
   if (permissoes.length === CHAVES_MODULOS.length) return 'Todas as ferramentas';
   return permissoes.length === 1 ? MODULOS.find((m) => m.chave === permissoes[0])?.rotulo ?? '1 ferramenta' : `${permissoes.length} ferramentas`;
